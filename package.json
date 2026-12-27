@@ -7,6 +7,13 @@
         "type": "git",
         "url": "https://github.com/fb55/node-inline.git"
     },
+    "files": [
+        "index.js"
+    ],
+    "scripts": {
+        "format": "oxlint --fix && oxfmt",
+        "lint": "oxlint && oxfmt --check"
+    },
     "dependencies": {
         "cornet": "0.1",
         "domutils": "~4.0.2",
@@ -14,14 +21,8 @@
         "minreq": "0"
     },
     "devDependencies": {
-        "eslint": "^10.12.0",
-        "eslint-config-prettier": "^10.1.8",
-        "prettier": "^3.9.10",
-        "@eslint/js": "^10.0.1",
-        "globals": "^17.13.0"
-    },
-    "prettier": {
-        "tabWidth": 4
+        "oxfmt": "^0.84.0",
+        "oxlint": "^1.99.0"
     },
     "engines": {
         "node": ">=20.19.0"

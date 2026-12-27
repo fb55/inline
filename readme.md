@@ -26,8 +26,8 @@ minreq.get("http://feedic.com/").pipe(
         (err, data) => {
             if (err) throw err;
             require("fs").writeFileSync("index.html", data);
-        }
-    )
+        },
+    ),
 );
 ```
 
