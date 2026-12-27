@@ -10,11 +10,11 @@ import * as inlineModule from "./index.js";
 const { default: Inline } = inlineModule;
 
 const files: Partial<Record<string, [type: string, body: string]>> = {
-    "/script.js": ["text/javascript", "alert(1);</script>"],
-    "/page.js": ["text/html", "<p>not a script</p>"],
-    "/style.css": ["text/css", "body { color: red; }"],
-    "/image.png": ["image/png", "PNG"],
     "/google-analytics.com/ga.js": ["text/javascript", "track();"],
+    "/image.png": ["image/png", "PNG"],
+    "/page.js": ["text/html", "<p>not a script</p>"],
+    "/script.js": ["text/javascript", "alert(1);</script>"],
+    "/style.css": ["text/css", "body { color: red; }"],
 };
 
 let server: Server;
@@ -29,7 +29,7 @@ let dir: string;
  */
 function unwrap(result: string | undefined): string | undefined {
     const match =
-        /^<html><head><\/head><body>(?<body>.*)<\/body><\/html>$/s.exec(
+        /^<html><head><\/head><body>(?<body>.*)<\/body><\/html>$/su.exec(
             result ?? "",
         );
     return match?.groups?.["body"] ?? result;
@@ -91,7 +91,7 @@ function getDataURI(
     });
 }
 
-describe("Inline", () => {
+describe("inline", () => {
     beforeAll(async () => {
         server = createServer((request, response) => {
             const file = files[request.url ?? ""];
@@ -103,12 +103,12 @@ describe("Inline", () => {
                 response.end("ok");
             } else if (request.url === "/untyped.png") {
                 response.end("PNG");
-            } else if (file !== undefined) {
-                response.writeHead(200, { "content-type": file[0] });
-                response.end(file[1]);
-            } else {
+            } else if (file === undefined) {
                 response.writeHead(404, { "content-type": "text/plain" });
                 response.end("missing");
+            } else {
+                response.writeHead(200, { "content-type": file[0] });
+                response.end(file[1]);
             }
         });
         await new Promise<void>((resolve) => {
@@ -128,10 +128,12 @@ describe("Inline", () => {
 
     afterAll(() => {
         server.close();
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { force: true, recursive: true });
     });
 
     it("inlines scripts, stylesheets and images over HTTP", async () => {
+        expect.hasAssertions();
+
         const { error, result } = await run(
             base,
             '<script src="script.js"></script><link rel="stylesheet" href="style.css"><img src="image.png">',
@@ -139,17 +141,21 @@ describe("Inline", () => {
 
         expect(error).toBeNull();
         expect(result).toBe(
-            '<script>alert(1);&lt;\\/script&gt;</script><style>body { color: red; }</style><img src="data:image/png;base64,UE5H">',
+            String.raw`<script>alert(1);&lt;\/script&gt;</script><style>body { color: red; }</style><img src="data:image/png;base64,UE5H">`,
         );
     });
 
     it("follows redirects for images", async () => {
+        expect.hasAssertions();
+
         const { result } = await run(base, '<img src="moved.png">');
 
         expect(result).toBe('<img src="data:image/png;base64,UE5H">');
     });
 
     it("leaves elements alone when a resource cannot be loaded", async () => {
+        expect.hasAssertions();
+
         const { error, result } = await run(
             base,
             '<script src="missing.js"></script><link rel="stylesheet" href="missing.css"><img src="missing.png">',
@@ -162,18 +168,24 @@ describe("Inline", () => {
     });
 
     it("keeps images without a content type", async () => {
+        expect.hasAssertions();
+
         const { result } = await run(base, '<img src="untyped.png">');
 
         expect(result).toBe('<img src="untyped.png">');
     });
 
     it("does not inline scripts served as HTML", async () => {
+        expect.hasAssertions();
+
         const { result } = await run(base, '<script src="page.js"></script>');
 
         expect(result).toBe('<script src="page.js"></script>');
     });
 
     it("skips data URIs and Google Analytics", async () => {
+        expect.hasAssertions();
+
         const html =
             '<img src="data:image/png;base64,UE5H"><script src="google-analytics.com/ga.js"></script>';
         const { result } = await run(base, html);
@@ -182,6 +194,8 @@ describe("Inline", () => {
     });
 
     it("loads relative paths from the file system", async () => {
+        expect.hasAssertions();
+
         const { result } = await run(
             join(dir, "index.html"),
             '<script src="script.js"></script><link rel="stylesheet" href="style.css"><img src="image.png">',
@@ -194,6 +208,8 @@ describe("Inline", () => {
     });
 
     it("inlines only the first use of a resource loaded twice at once", async () => {
+        expect.hasAssertions();
+
         // The output is written before the second use's callback runs.
         const { result } = await run(
             base,
@@ -206,6 +222,8 @@ describe("Inline", () => {
     });
 
     it("can turn each kind of resource off", async () => {
+        expect.hasAssertions();
+
         const html =
             '<script src="script.js"></script><link rel="stylesheet" href="style.css"><img src="image.png">';
         const { result } = await run(base, html, {
@@ -218,6 +236,8 @@ describe("Inline", () => {
     });
 
     it("passes the status and final address of a response to load callbacks", async () => {
+        expect.hasAssertions();
+
         const [error, response, body] = await load("moved.png");
 
         expect(error).toBeNull();
@@ -228,12 +248,16 @@ describe("Inline", () => {
     });
 
     it("passes every Set-Cookie header to load callbacks", async () => {
+        expect.hasAssertions();
+
         const [, response] = await load("cookies");
 
         expect(response?.headers["set-cookie"]).toStrictEqual(["a=1", "b=2"]);
     });
 
     it("calls load callbacks with three arguments on errors", async () => {
+        expect.hasAssertions();
+
         const args = await load("missing.png");
 
         expect(args).toHaveLength(3);
@@ -245,6 +269,8 @@ describe("Inline", () => {
     });
 
     it("calls getDataURI callbacks with only the error on errors", async () => {
+        expect.hasAssertions();
+
         const missing = await getDataURI("missing.png");
 
         expect(missing).toStrictEqual([
