@@ -56,6 +56,7 @@ export type DataURICallback = (
 ) => void;
 
 type Loaded = Parameters<LoadCallback>;
+// oxlint-disable-next-line typescript/no-deprecated -- See `done`.
 type DomNode = Parameters<typeof getOuterHTML>[0];
 
 /**
@@ -127,7 +128,7 @@ export class Inline extends EventEmitter {
         if (typeof options === "function") {
             cb = options;
             options = {};
-            // oxlint-disable-next-line typescript/strict-boolean-expressions -- JavaScript callers may pass any falsy value for no options.
+            // oxlint-disable-next-line typescript/strict-boolean-expressions, typescript/prefer-nullish-coalescing -- JavaScript callers may pass `false` or any falsy value for no options.
         } else if (!options) {
             options = {};
         }
@@ -171,14 +172,14 @@ export class Inline extends EventEmitter {
                         }
 
                         elem.children = [
+                            // oxlint-disable-next-line sort-keys -- Exposed to minifyScript.
                             {
                                 type: ElementType.Text,
-                                data: body
-                                    .toString("utf8")
-                                    .replaceAll(
-                                        /<\/script>/gi,
-                                        String.raw`<\/script>`,
-                                    ),
+                                data: body.toString("utf8").replaceAll(
+                                    // oxlint-disable-next-line require-unicode-regexp -- With `u`, `i` would also match `ſcript`.
+                                    /<\/script>/gi,
+                                    String.raw`<\/script>`,
+                                ),
                             },
                         ];
                         delete elem.attribs["src"];
@@ -202,6 +203,7 @@ export class Inline extends EventEmitter {
                         if (err) return;
                         const idx = elem.parent.children.lastIndexOf(elem);
                         // Replace the element
+                        /* oxlint-disable sort-keys -- Exposed to processStyleElement. */
                         elem.parent.children.splice(idx, 1, {
                             type: "tag",
                             name: ElementType.Style,
@@ -212,6 +214,7 @@ export class Inline extends EventEmitter {
                                 },
                             ],
                         });
+                        /* oxlint-enable sort-keys */
                         this.processStyleElement(elem.parent.children[idx]);
                     }),
             );
@@ -237,6 +240,7 @@ export class Inline extends EventEmitter {
      * @param cb - Called with the resource.
      */
     load(path: string, cb: LoadCallback): void {
+        // oxlint-disable-next-line typescript/no-deprecated -- `url.resolve` also resolves file paths, which `URL` does not.
         path = resolveUrl(this.url, path);
 
         const cached = this._cache[path];
@@ -302,7 +306,8 @@ export class Inline extends EventEmitter {
                 null,
                 this.dom
                     // `cornet` builds domhandler 2 nodes, which dom-serializer reads by their fields.
-                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+                    // `getOuterHTML` is dom-serializer's `render`, without adding it as a dependency.
+                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-deprecated
                     .map((node) => getOuterHTML(node as unknown as DomNode))
                     .join(""),
             );

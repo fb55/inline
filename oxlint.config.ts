@@ -130,7 +130,9 @@ export default defineConfig({
         "vitest/consistent-test-it": ["error", { fn: "it" }],
 
         // Opt in to individual restriction rules.
+        complexity: "error",
         "no-alert": "error",
+        "no-bitwise": "error",
         "no-console": "error",
         "no-div-regex": "error",
         "no-empty": "error",
@@ -152,12 +154,14 @@ export default defineConfig({
         "import/no-webpack-loader-syntax": "error",
         "import/unambiguous": "error",
         "jsdoc/check-access": "error",
+        "jsdoc/empty-tags": "error",
         "node/handle-callback-err": "error",
         "node/no-new-require": "error",
         "node/no-path-concat": "error",
         "node/no-process-env": "error",
         "oxc/bad-bitwise-operator": "error",
         "oxc/no-barrel-file": "error",
+        "oxc/no-const-enum": "error",
         "promise/catch-or-return": "error",
         "promise/spec-only": "error",
         "typescript/explicit-module-boundary-types": "error",
@@ -176,10 +180,12 @@ export default defineConfig({
         "unicorn/no-abusive-eslint-disable": "error",
         "unicorn/no-anonymous-default-export": "error",
         "unicorn/no-array-for-each": "error",
+        "unicorn/no-array-reduce": "error",
         "unicorn/no-document-cookie": "error",
         "unicorn/no-length-as-slice-end": "error",
         "unicorn/no-magic-array-flat-depth": "error",
         "unicorn/no-process-exit": "error",
+        "unicorn/no-useless-iterator-to-array": "error",
         "unicorn/prefer-modern-math-apis": "error",
         "unicorn/prefer-module": "error",
         "unicorn/prefer-node-protocol": "error",
@@ -188,85 +194,93 @@ export default defineConfig({
         // `_cache` and `_pending` are fields of the exported class.
         "no-underscore-dangle": ["error", { allow: ["_cache", "_pending"] }],
 
-        // Splice and pending counts are intentional literals, and `c` names a chunk.
-        ...off("no-magic-numbers", "id-length"),
-        // The API takes Node.js-style callbacks, which get `null` for no error
-        // and `undefined` for no result, and `Inline` is an `EventEmitter`.
+        // Tests pass `undefined` on purpose, and the callbacks get it for no result.
+        "unicorn/no-useless-undefined": [
+            "error",
+            { checkArguments: false, checkArrowFunctionBody: false },
+        ],
+        "import/consistent-type-specifier-style": [
+            "error",
+            "prefer-top-level-if-only-type-imports",
+        ],
+        "vitest/prefer-expect-assertions": [
+            "error",
+            { onlyFunctionsWithAsyncKeyword: true },
+        ],
+        // Ceilings at the largest function today, the constructor; lower them as it is split.
+        "max-statements": ["error", 23],
+        "max-lines-per-function": ["error", 114],
+        // Files over 500 lines need a strong reason.
+        "max-lines": [
+            "error",
+            { max: 500, skipBlankLines: true, skipComments: true },
+        ],
+        // Splice positions and the pending count are literals.
+        ...off("no-magic-numbers"),
         ...off(
+            // The callbacks get `null` for no error, as Node.js-style callbacks do.
             "unicorn/no-null",
-            "unicorn/no-useless-undefined",
+            // The API takes Node.js-style callbacks.
             "promise/prefer-await-to-callbacks",
+            // Its hits return early from a callback after an error, on purpose.
             "node/callback-return",
+            // `Inline` is an `EventEmitter`, as before.
             "unicorn/prefer-event-target",
         ),
-        // Modern syntax and the runtime's features are fine.
-        ...off(
-            "no-ternary",
-            "promise/avoid-new",
-            "node/no-sync",
-            "import/no-nodejs-modules",
-        ),
+        // Contradicts unicorn/prefer-ternary.
+        ...off("no-ternary"),
+        // Inline runs in Node.js: it reads files and is an `EventEmitter`.
+        ...off("import/no-nodejs-modules"),
         // Use the type-aware rule so returning an existing promise also counts.
         "require-await": "off",
         "typescript/require-await": "error",
-        // Sizes, and orders that do not follow the code's structure.
         ...off(
-            "max-statements",
-            "max-lines",
-            "max-lines-per-function",
-            "sort-keys",
-            "no-inline-comments",
+            // `let x = undefined` would contradict unicorn/no-useless-undefined.
             "init-declarations",
-        ),
-        // Title capitalization does not affect assertions.
-        ...off("vitest/prefer-lowercase-title"),
-        // Oxfmt orders imports. Leave export order and module structure to each file.
-        ...off(
+            // Oxfmt sorts imports.
             "sort-imports",
-            "import/consistent-type-specifier-style",
+            // The public API is named exports, declared where they are defined.
             "import/no-named-export",
             "import/group-exports",
+            // The exported types sit above the class that uses them.
             "import/exports-last",
         ),
-        // TypeScript declares types for parameters and returns.
-        ...off("jsdoc/require-param-type", "jsdoc/require-returns-type"),
-        // Not yet applied to this code: each needs its own change to it.
         ...off(
-            "no-warning-comments",
-            "no-negated-condition",
-            "unicorn/no-negated-condition",
-            "prefer-spread",
-            "require-unicode-regexp",
-            "unicorn/new-for-builtins",
-            "unicorn/throw-new-error",
-            "unicorn/prefer-string-raw",
-            "unicorn/prefer-string-replace-all",
-            "unicorn/text-encoding-identifier-case",
-            "typescript/method-signature-style",
-            "typescript/no-deprecated",
-            "typescript/prefer-nullish-coalescing",
-            "typescript/strict-void-return",
+            // TypeScript has the types, and JSDoc copies of them would go stale.
+            "jsdoc/require-param-type",
+            "jsdoc/require-returns-type",
+            // Would change the published types.
+            "typescript/prefer-readonly-parameter-types",
         ),
-        // Keep existing parameter types.
-        ...off("typescript/prefer-readonly-parameter-types"),
-        // Keep Vitest's explicit imports and direct assertions.
         ...off(
-            "vitest/prefer-expect-assertions",
+            // Contradicts vitest/prefer-importing-vitest-globals.
             "vitest/no-importing-vitest-globals",
+            // Contradicts vitest/prefer-strict-boolean-matchers.
             "vitest/prefer-to-be-truthy",
+            // Contradicts vitest/require-hook.
+            "vitest/no-hooks",
         ),
-        // The suite shares a server and files.
-        ...off("vitest/no-hooks"),
     },
     overrides: [
         {
-            // The tests set up a server and files once, and check the module's exports.
             files: ["**/*.spec.ts"],
             rules: off(
+                // The tests write their files once, before they run.
                 "node/no-sync",
+                // The tests check the module's exports through its namespace.
                 "import/no-namespace",
                 "import/namespace",
+                // The tests wait for callbacks and a server, which only take callbacks.
+                "promise/avoid-new",
+                // Statement counts and lengths of test suites say little.
+                "max-statements",
+                "max-lines-per-function",
             ),
+        },
+        {
+            files: ["*.config.ts"],
+            // Rules and options are grouped by topic, not sorted.
+            rules: off("sort-keys"),
         },
         {
             // Declarations of untyped dependencies.
