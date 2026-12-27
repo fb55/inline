@@ -12,7 +12,9 @@
     ],
     "scripts": {
         "format": "oxlint --fix && oxfmt",
-        "lint": "oxlint && oxfmt --check"
+        "lint": "oxlint && oxfmt --check",
+        "test": "npm run test:vi && npm run lint",
+        "test:vi": "vitest run"
     },
     "dependencies": {
         "cornet": "0.1",
@@ -22,7 +24,8 @@
     },
     "devDependencies": {
         "oxfmt": "^0.84.0",
-        "oxlint": "^1.99.0"
+        "oxlint": "^1.99.0",
+        "vitest": "^5.1.2"
     },
     "engines": {
         "node": ">=20.19.0"

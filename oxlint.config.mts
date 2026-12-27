@@ -48,4 +48,17 @@ export default defineConfig({
         "unicorn/text-encoding-identifier-case": "off",
         "unicorn/throw-new-error": "off",
     },
+    overrides: [
+        {
+            // The tests are an ES module that sets up a server and files once.
+            files: ["*.spec.mjs"],
+            rules: {
+                // Oxfmt orders imports.
+                "sort-imports": "off",
+                "init-declarations": "off",
+                "node/no-sync": "off",
+                "no-ternary": "off",
+            },
+        },
+    ],
 });
