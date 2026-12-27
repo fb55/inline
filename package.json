@@ -2,10 +2,15 @@
     "name": "inline",
     "version": "0.0.2",
     "description": "inline all images, stylesheets and scripts of a webpage",
+    "license": "BSD-2-Clause",
     "author": "Felix Boehm <me@feedic.com>",
     "repository": {
         "type": "git",
-        "url": "https://github.com/fb55/node-inline.git"
+        "url": "https://github.com/fb55/inline.git"
+    },
+    "funding": {
+        "type": "github",
+        "url": "https://github.com/fb55/inline?sponsor=1"
     },
     "files": [
         "dist"
