@@ -74,7 +74,7 @@ export interface InlineNode {
  * The handler that builds the document and finds the resources.
  */
 export interface InlineHandler extends EventEmitter {
-    select(selector: string, cb: (elem: InlineElement) => void): void;
+    select: (selector: string, cb: (elem: InlineElement) => void) => void;
 }
 
 /**
@@ -148,7 +148,8 @@ export class Inline extends EventEmitter {
                 "img[src]:not([src^='data:'])",
                 (elem: InlineElement) =>
                     this.getDataURI(elem.attribs["src"], (err, uri?) => {
-                        if (err) return; // Do nothing
+                        // Keep the element as it is if the image cannot be loaded.
+                        if (err) return;
                         elem.attribs["src"] = uri;
                     }),
             );
@@ -160,23 +161,27 @@ export class Inline extends EventEmitter {
                 "script[src]:not([src*='google-analytics.com'])",
                 (elem: InlineElement) =>
                     this.load(elem.attribs["src"], (err, resp, body) => {
-                        if (err) return; // Do nothing
+                        // Keep the element as it is if the script cannot be loaded, or is a page.
+                        if (err) return;
                         if (
                             resp &&
                             resp.headers["content-type"] === "text/html"
                         ) {
-                            return; // Also ignore it
+                            return;
                         }
 
                         elem.children = [
                             {
                                 type: ElementType.Text,
                                 data: body
-                                    .toString("utf-8")
-                                    .replace(/<\/script>/gi, "<\\/script>"),
+                                    .toString("utf8")
+                                    .replaceAll(
+                                        /<\/script>/gi,
+                                        String.raw`<\/script>`,
+                                    ),
                             },
                         ];
-                        delete elem.attribs["src"]; // Remove the attribute
+                        delete elem.attribs["src"];
                         this.minifyScript(elem);
                     }),
             );
@@ -193,7 +198,8 @@ export class Inline extends EventEmitter {
                 "link[rel=stylesheet][href]",
                 (elem: InlineElement) =>
                     this.load(elem.attribs["href"], (err, _resp, body) => {
-                        if (err) return; // Do nothing
+                        // Keep the element as it is if the stylesheet cannot be loaded.
+                        if (err) return;
                         const idx = elem.parent.children.lastIndexOf(elem);
                         // Replace the element
                         elem.parent.children.splice(idx, 1, {
@@ -202,7 +208,7 @@ export class Inline extends EventEmitter {
                             children: [
                                 {
                                     type: ElementType.Text,
-                                    data: body.toString("utf-8"),
+                                    data: body.toString("utf8"),
                                 },
                             ],
                         });
@@ -235,7 +241,7 @@ export class Inline extends EventEmitter {
 
         const cached = this._cache[path];
         if (path in this._cache && cached !== null) {
-            cb.apply(null, cached);
+            Reflect.apply(cb, null, cached);
             return;
         }
 
@@ -246,23 +252,24 @@ export class Inline extends EventEmitter {
         this._cache[path] = null;
         this._pending++;
 
-        if (!/^https?:\/\//.test(path)) {
-            readFile(path, (err, data) =>
-                this.emit(`l ${path}`, err, null, data),
+        if (/^https?:\/\//u.test(path)) {
+            minreq(
+                { only2xx: true, uri: path },
+                (err: Error | null, resp?: LoadResponse, data?: Buffer) => {
+                    this.emit(`l ${path}`, err, resp, data);
+                },
             );
         } else {
-            minreq(
-                { uri: path, only2xx: true },
-                (err: Error | null, resp?: LoadResponse, data?: Buffer) =>
-                    this.emit(`l ${path}`, err, resp, data),
-            );
+            readFile(path, (err, data) => {
+                this.emit(`l ${path}`, err, null, data);
+            });
         }
 
         this.on(`l ${path}`, (...loaded: Loaded) => {
             if (--this._pending === 0) {
                 this.done();
             } else {
-                this._cache[path] = loaded; // Cache it
+                this._cache[path] = loaded;
             }
         });
     }
@@ -270,19 +277,19 @@ export class Inline extends EventEmitter {
     /**
      * Write a chunk of the page.
      *
-     * @param c - The chunk.
+     * @param chunk - The chunk.
      */
-    write(c: string): void {
-        this.parser.write(c);
+    write(chunk: string): void {
+        this.parser.write(chunk);
     }
 
     /**
      * End the page.
      *
-     * @param c - A last chunk, if any.
+     * @param chunk - A last chunk, if any.
      */
-    end(c?: string): void {
-        this.parser.end(c);
+    end(chunk?: string): void {
+        this.parser.end(chunk);
     }
 
     /**
@@ -294,7 +301,8 @@ export class Inline extends EventEmitter {
             this.cb(
                 null,
                 this.dom
-                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `cornet` builds domhandler 2 nodes, which dom-serializer reads by their fields.
+                    // `cornet` builds domhandler 2 nodes, which dom-serializer reads by their fields.
+                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
                     .map((node) => getOuterHTML(node as unknown as DomNode))
                     .join(""),
             );
@@ -307,7 +315,7 @@ export class Inline extends EventEmitter {
      * @param _elem - The style element.
      */
     processStyleElement(_elem: InlineNode): void {
-        // TODO
+        // Not implemented yet: the element stays as it is.
     }
 
     /**
@@ -316,7 +324,7 @@ export class Inline extends EventEmitter {
      * @param _elem - The script element.
      */
     minifyScript(_elem: InlineNode): void {
-        // TODO
+        // Not implemented yet: the element stays as it is.
     }
 
     /**
@@ -329,7 +337,7 @@ export class Inline extends EventEmitter {
         this.load(path, (err, res, body) => {
             if (err) cb(err);
             else if (!res || !("content-type" in res.headers)) {
-                cb(Error("no content-type was specified"));
+                cb(new Error("no content-type was specified"));
             } else {
                 cb(
                     null,
