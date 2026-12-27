@@ -9,7 +9,7 @@ import * as inlineModule from "./index.js";
 
 const { default: Inline } = inlineModule;
 
-const files: Record<string, [type: string, body: string]> = {
+const files: Partial<Record<string, [type: string, body: string]>> = {
     "/script.js": ["text/javascript", "alert(1);</script>"],
     "/page.js": ["text/html", "<p>not a script</p>"],
     "/style.css": ["text/css", "body { color: red; }"],
@@ -20,45 +20,6 @@ const files: Record<string, [type: string, body: string]> = {
 let server: Server;
 let base: string;
 let dir: string;
-
-beforeAll(async () => {
-    server = createServer((request, response) => {
-        const file = files[request.url ?? ""];
-        if (request.url === "/moved.png") {
-            response.writeHead(302, { location: "/image.png" });
-            response.end();
-        } else if (request.url === "/cookies") {
-            response.writeHead(200, { "set-cookie": ["a=1", "b=2"] });
-            response.end("ok");
-        } else if (request.url === "/untyped.png") {
-            response.end("PNG");
-        } else if (file) {
-            response.writeHead(200, { "content-type": file[0] });
-            response.end(file[1]);
-        } else {
-            response.writeHead(404, { "content-type": "text/plain" });
-            response.end("missing");
-        }
-    });
-    await new Promise<void>((resolve) => {
-        server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    if (address === null || typeof address === "string") {
-        throw new Error("The server has no port");
-    }
-    base = `http://127.0.0.1:${address.port}/`;
-
-    dir = mkdtempSync(join(tmpdir(), "inline-"));
-    writeFileSync(join(dir, "script.js"), "local();");
-    writeFileSync(join(dir, "style.css"), "p { margin: 0; }");
-    writeFileSync(join(dir, "image.png"), "PNG");
-});
-
-afterAll(() => {
-    server.close();
-    rmSync(dir, { recursive: true, force: true });
-});
 
 /**
  * Strip the document around the body's contents.
@@ -131,11 +92,51 @@ function getDataURI(
 }
 
 describe("Inline", () => {
+    beforeAll(async () => {
+        server = createServer((request, response) => {
+            const file = files[request.url ?? ""];
+            if (request.url === "/moved.png") {
+                response.writeHead(302, { location: "/image.png" });
+                response.end();
+            } else if (request.url === "/cookies") {
+                response.writeHead(200, { "set-cookie": ["a=1", "b=2"] });
+                response.end("ok");
+            } else if (request.url === "/untyped.png") {
+                response.end("PNG");
+            } else if (file !== undefined) {
+                response.writeHead(200, { "content-type": file[0] });
+                response.end(file[1]);
+            } else {
+                response.writeHead(404, { "content-type": "text/plain" });
+                response.end("missing");
+            }
+        });
+        await new Promise<void>((resolve) => {
+            server.listen(0, "127.0.0.1", resolve);
+        });
+        const address = server.address();
+        if (address === null || typeof address === "string") {
+            throw new Error("The server has no port");
+        }
+        base = `http://127.0.0.1:${address.port}/`;
+
+        dir = mkdtempSync(join(tmpdir(), "inline-"));
+        writeFileSync(join(dir, "script.js"), "local();");
+        writeFileSync(join(dir, "style.css"), "p { margin: 0; }");
+        writeFileSync(join(dir, "image.png"), "PNG");
+    });
+
+    afterAll(() => {
+        server.close();
+        rmSync(dir, { recursive: true, force: true });
+    });
+
     it("inlines scripts, stylesheets and images over HTTP", async () => {
         const { error, result } = await run(
             base,
             '<script src="script.js"></script><link rel="stylesheet" href="style.css"><img src="image.png">',
         );
+
         expect(error).toBeNull();
         expect(result).toBe(
             '<script>alert(1);&lt;\\/script&gt;</script><style>body { color: red; }</style><img src="data:image/png;base64,UE5H">',
@@ -144,6 +145,7 @@ describe("Inline", () => {
 
     it("follows redirects for images", async () => {
         const { result } = await run(base, '<img src="moved.png">');
+
         expect(result).toBe('<img src="data:image/png;base64,UE5H">');
     });
 
@@ -152,6 +154,7 @@ describe("Inline", () => {
             base,
             '<script src="missing.js"></script><link rel="stylesheet" href="missing.css"><img src="missing.png">',
         );
+
         expect(error).toBeNull();
         expect(result).toBe(
             '<script src="missing.js"></script><link rel="stylesheet" href="missing.css"><img src="missing.png">',
@@ -160,11 +163,13 @@ describe("Inline", () => {
 
     it("keeps images without a content type", async () => {
         const { result } = await run(base, '<img src="untyped.png">');
+
         expect(result).toBe('<img src="untyped.png">');
     });
 
     it("does not inline scripts served as HTML", async () => {
         const { result } = await run(base, '<script src="page.js"></script>');
+
         expect(result).toBe('<script src="page.js"></script>');
     });
 
@@ -172,6 +177,7 @@ describe("Inline", () => {
         const html =
             '<img src="data:image/png;base64,UE5H"><script src="google-analytics.com/ga.js"></script>';
         const { result } = await run(base, html);
+
         expect(result).toBe(html);
     });
 
@@ -180,6 +186,7 @@ describe("Inline", () => {
             join(dir, "index.html"),
             '<script src="script.js"></script><link rel="stylesheet" href="style.css"><img src="image.png">',
         );
+
         // Files have no content type, so images stay as they are.
         expect(result).toBe(
             '<script>local();</script><style>p { margin: 0; }</style><img src="image.png">',
@@ -192,6 +199,7 @@ describe("Inline", () => {
             base,
             '<img src="image.png"><img src="image.png">',
         );
+
         expect(result).toBe(
             '<img src="data:image/png;base64,UE5H"><img src="image.png">',
         );
@@ -205,11 +213,13 @@ describe("Inline", () => {
             scripts: false,
             stylesheets: false,
         });
+
         expect(result).toBe(html);
     });
 
     it("passes the status and final address of a response to load callbacks", async () => {
         const [error, response, body] = await load("moved.png");
+
         expect(error).toBeNull();
         expect(response?.statusCode).toBe(200);
         expect(response?.location).toBe(`${base}image.png`);
@@ -219,11 +229,13 @@ describe("Inline", () => {
 
     it("passes every Set-Cookie header to load callbacks", async () => {
         const [, response] = await load("cookies");
+
         expect(response?.headers["set-cookie"]).toStrictEqual(["a=1", "b=2"]);
     });
 
     it("calls load callbacks with three arguments on errors", async () => {
         const args = await load("missing.png");
+
         expect(args).toHaveLength(3);
         expect(args).toStrictEqual([
             new Error('Received status code 404 ("Not Found")'),
@@ -234,10 +246,13 @@ describe("Inline", () => {
 
     it("calls getDataURI callbacks with only the error on errors", async () => {
         const missing = await getDataURI("missing.png");
+
         expect(missing).toStrictEqual([
             new Error('Received status code 404 ("Not Found")'),
         ]);
+
         const untyped = await getDataURI("untyped.png");
+
         expect(untyped).toStrictEqual([
             new Error("no content-type was specified"),
         ]);

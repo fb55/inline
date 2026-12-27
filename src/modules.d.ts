@@ -1,11 +1,12 @@
 // The parts of these untyped CommonJS dependencies that inline uses.
 
 declare module "cornet" {
-    import { EventEmitter } from "node:events";
+    import type { EventEmitter } from "node:events";
 
     /** A DOM handler that calls back for each element matching a selector. */
     export default class Cornet extends EventEmitter {
         constructor(options?: object);
+        // oxlint-disable-next-line typescript/no-explicit-any -- inline types the domhandler 2 nodes itself.
         select(selector: string, cb: (elem: any) => void): void;
         onparserinit(parser: object): void;
         onreset(): void;

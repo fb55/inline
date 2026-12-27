@@ -127,10 +127,12 @@ export class Inline extends EventEmitter {
         if (typeof options === "function") {
             cb = options;
             options = {};
+            // oxlint-disable-next-line typescript/strict-boolean-expressions -- JavaScript callers may pass any falsy value for no options.
         } else if (!options) {
             options = {};
         }
         this.url = url;
+        // oxlint-disable-next-line typescript/no-non-null-assertion -- The callback is required; it may come in place of the options.
         this.cb = cb!;
         this.options = options;
         this._cache = {};
@@ -292,6 +294,7 @@ export class Inline extends EventEmitter {
             this.cb(
                 null,
                 this.dom
+                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `cornet` builds domhandler 2 nodes, which dom-serializer reads by their fields.
                     .map((node) => getOuterHTML(node as unknown as DomNode))
                     .join(""),
             );
