@@ -2,13 +2,13 @@ import { defineConfig } from "oxlint";
 
 export default defineConfig({
     plugins: ["eslint", "unicorn", "oxc", "node"],
-    // An untyped CommonJS module: no type-aware rules, no restriction or pedantic categories.
+    // No type-aware rules, no restriction or pedantic categories.
     categories: {
         correctness: "error",
         suspicious: "error",
         style: "error",
     },
-    env: { node: true, commonjs: true },
+    env: { node: true },
     options: { reportUnusedDisableDirectives: "error" },
     rules: {
         eqeqeq: ["error", "smart"],
@@ -40,6 +40,8 @@ export default defineConfig({
         // Sizes, and orders that do not follow the code's structure.
         "max-statements": "off",
         "sort-keys": "off",
+        // Oxfmt orders imports.
+        "sort-imports": "off",
         // Not yet applied to this code: each needs its own change to it.
         "no-shadow": "off",
         "prefer-spread": "off",
@@ -50,11 +52,9 @@ export default defineConfig({
     },
     overrides: [
         {
-            // The tests are an ES module that sets up a server and files once.
-            files: ["*.spec.mjs"],
+            // The tests set up a server and files once.
+            files: ["**/*.spec.ts"],
             rules: {
-                // Oxfmt orders imports.
-                "sort-imports": "off",
                 "init-declarations": "off",
                 "node/no-sync": "off",
                 "no-ternary": "off",

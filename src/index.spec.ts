@@ -1,13 +1,15 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import Inline from "./index.js";
+import * as inlineModule from "./index.js";
 
-const files = {
+const { default: Inline } = inlineModule;
+
+const files: Record<string, [type: string, body: string]> = {
     "/script.js": ["text/javascript", "alert(1);</script>"],
     "/page.js": ["text/html", "<p>not a script</p>"],
     "/style.css": ["text/css", "body { color: red; }"],
@@ -15,13 +17,13 @@ const files = {
     "/google-analytics.com/ga.js": ["text/javascript", "track();"],
 };
 
-let server;
-let base;
-let dir;
+let server: Server;
+let base: string;
+let dir: string;
 
 beforeAll(async () => {
     server = createServer((request, response) => {
-        const file = files[request.url];
+        const file = files[request.url ?? ""];
         if (request.url === "/moved.png") {
             response.writeHead(302, { location: "/image.png" });
             response.end();
@@ -38,8 +40,14 @@ beforeAll(async () => {
             response.end("missing");
         }
     });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${server.address().port}/`;
+    await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+        throw new Error("The server has no port");
+    }
+    base = `http://127.0.0.1:${address.port}/`;
 
     dir = mkdtempSync(join(tmpdir(), "inline-"));
     writeFileSync(join(dir, "script.js"), "local();");
@@ -58,10 +66,12 @@ afterAll(() => {
  * @param result - The output of `Inline`.
  * @returns The body's contents.
  */
-function unwrap(result) {
+function unwrap(result: string | undefined): string | undefined {
     const match =
-        /^<html><head><\/head><body>(?<body>.*)<\/body><\/html>$/s.exec(result);
-    return match ? match.groups.body : result;
+        /^<html><head><\/head><body>(?<body>.*)<\/body><\/html>$/s.exec(
+            result ?? "",
+        );
+    return match?.groups?.["body"] ?? result;
 }
 
 /**
@@ -72,9 +82,13 @@ function unwrap(result) {
  * @param options - Options passed to `Inline`, if any.
  * @returns The callback's arguments.
  */
-function run(url, html, options) {
+function run(
+    url: string,
+    html: string,
+    options?: inlineModule.InlineOptions,
+): Promise<{ error: Error | null; result: string | undefined }> {
     return new Promise((resolve) => {
-        function callback(error, result) {
+        function callback(error: Error | null, result?: string): void {
             resolve({ error, result: unwrap(result) });
         }
         const inline =
@@ -92,7 +106,7 @@ function run(url, html, options) {
  * @param path - The resource, relative to the server.
  * @returns The callback's arguments.
  */
-function load(path) {
+function load(path: string): Promise<Parameters<inlineModule.LoadCallback>> {
     return new Promise((resolve) => {
         new Inline(base, () => undefined).load(path, (...args) =>
             resolve(args),
@@ -106,7 +120,9 @@ function load(path) {
  * @param path - The resource, relative to the server.
  * @returns The callback's arguments.
  */
-function getDataURI(path) {
+function getDataURI(
+    path: string,
+): Promise<Parameters<inlineModule.DataURICallback>> {
     return new Promise((resolve) => {
         new Inline(base, () => undefined).getDataURI(path, (...args) =>
             resolve(args),
@@ -195,15 +211,15 @@ describe("Inline", () => {
     it("passes the status and final address of a response to load callbacks", async () => {
         const [error, response, body] = await load("moved.png");
         expect(error).toBeNull();
-        expect(response.statusCode).toBe(200);
-        expect(response.location).toBe(`${base}image.png`);
-        expect(response.headers["content-type"]).toBe("image/png");
-        expect(body.toString()).toBe("PNG");
+        expect(response?.statusCode).toBe(200);
+        expect(response?.location).toBe(`${base}image.png`);
+        expect(response?.headers["content-type"]).toBe("image/png");
+        expect(body?.toString()).toBe("PNG");
     });
 
     it("passes every Set-Cookie header to load callbacks", async () => {
         const [, response] = await load("cookies");
-        expect(response.headers["set-cookie"]).toStrictEqual(["a=1", "b=2"]);
+        expect(response?.headers["set-cookie"]).toStrictEqual(["a=1", "b=2"]);
     });
 
     it("calls load callbacks with three arguments on errors", async () => {
@@ -225,6 +241,10 @@ describe("Inline", () => {
         expect(untyped).toStrictEqual([
             new Error("no content-type was specified"),
         ]);
+    });
+
+    it("is what `require()` returns", () => {
+        expect(inlineModule["module.exports"]).toBe(Inline);
     });
 
     it("works as a writable stream", () => {

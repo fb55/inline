@@ -8,11 +8,25 @@
         "url": "https://github.com/fb55/node-inline.git"
     },
     "files": [
-        "index.js"
+        "dist"
     ],
+    "type": "module",
+    "sideEffects": false,
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
     "scripts": {
+        "build": "tsc -p tsconfig.build.json",
         "format": "oxlint --fix && oxfmt",
-        "lint": "oxlint && oxfmt --check",
+        "lint": "oxlint && npm run lint:ts && oxfmt --check",
+        "lint:ts": "tsc",
+        "prepare": "npm run build",
         "test": "npm run test:vi && npm run lint",
         "test:vi": "vitest run"
     },
@@ -23,8 +37,10 @@
         "minreq": "0"
     },
     "devDependencies": {
+        "@types/node": "^26.6.12",
         "oxfmt": "^0.84.0",
         "oxlint": "^1.99.0",
+        "typescript": "~7.1.2",
         "vitest": "^5.1.2"
     },
     "engines": {
