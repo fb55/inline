@@ -1,7 +1,11 @@
+import type { Stylesheet } from "../css/stylesheet.js";
+import { toDataUrl } from "../encode/data-url.js";
+import { printMediaType } from "../encode/media-type.js";
 import type { Loader } from "../load/loader.js";
+import type { Resource } from "../load/resource.js";
 import type { ResourceKind } from "../options.js";
 import type { Piece } from "./output.js";
-import type { Tag } from "./tag.js";
+import type { PendingValue, Tag } from "./tag.js";
 
 // oxlint-disable-next-line no-script-url -- Listed so that nothing loads it.
 const JAVASCRIPT = "javascript:";
@@ -10,12 +14,25 @@ const JAVASCRIPT = "javascript:";
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
 
 /**
+ * Check that a response can be an image or a font.
+ *
+ * @param file - The response.
+ */
+function checkMedia({ essence }: Resource): void {
+    if (essence === "text/html") {
+        throw new TypeError(`The type of the file is ${essence}`);
+    }
+}
+
+/**
  * What the rules for elements know about the page.
  */
 export class Page {
     readonly loader: Loader;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
+    /** All stylesheets so far, by encoding and address. */
+    readonly stylesheets: Map<string, Stylesheet> = new Map();
     readonly #address: URL;
     /** The address of the first `<base>`. */
     #base: URL | undefined;
@@ -29,7 +46,7 @@ export class Page {
     constructor(
         address: URL,
         loader: Loader,
-        kinds: readonly ResourceKind[] = ["image", "script", "style"],
+        kinds: readonly ResourceKind[] = ["font", "image", "script", "style"],
     ) {
         this.#address = address;
         this.loader = loader;
@@ -43,31 +60,64 @@ export class Page {
      */
     setBase(href: string): void {
         // A wrong address in the first one counts too.
-        this.#base ??= URL.parse(href.trim(), this.#address) ?? this.#address;
+        this.#base ??= URL.parse(href, this.#address) ?? this.#address;
     }
 
     /**
-     * Find the resource an attribute names.
+     * What relative addresses in the page resolve against.
      *
-     * @param value - The attribute.
+     * @returns The address of the first `<base>`, or of the page.
+     */
+    get base(): URL {
+        return this.#base ?? this.#address;
+    }
+
+    /**
+     * Find the resource an address names.
+     *
+     * @param value - The address, as it is written.
      * @param kind - What the page uses it for.
+     * @param base - What it resolves against, if not the base of the page.
      * @returns The address, or `undefined` if there is nothing to inline.
      */
-    resolve(value: string | undefined, kind: ResourceKind): URL | undefined {
+    resolve(
+        value: string | undefined,
+        kind: ResourceKind,
+        base: URL = this.base,
+    ): URL | undefined {
         if (!this.#kinds.has(kind) || value === undefined) return undefined;
-        const trimmed = value.trim();
-        const address =
-            trimmed === ""
-                ? null
-                : URL.parse(trimmed, this.#base ?? this.#address);
+        // An empty address would name the page itself.
+        const address = value.trim() === "" ? null : URL.parse(value, base);
         return address === null || LOCAL.has(address.protocol)
             ? undefined
             : address;
     }
+
+    /**
+     * Load an image or a font, as a `data:` address.
+     *
+     * @param address - Where it is.
+     * @param kind - What the page uses it for.
+     * @returns The new address, once it is loaded.
+     */
+    loadAsUrl(address: URL, kind: "font" | "image"): PendingValue {
+        const loading = this.loader.load(address, kind, checkMedia);
+        return {
+            ready: loading.ready,
+            render() {
+                const file = loading.take();
+                if (!file) return undefined;
+                // An SVG image can show the part that the fragment names.
+                const hash =
+                    file.essence === "image/svg+xml" ? address.hash : "";
+                return toDataUrl(printMediaType(file), file.body) + hash;
+            },
+        };
+    }
 }
 
-/** Writes an element's start tag and its text. */
-export type ContentRule = (text: string) => Piece;
+/** Writes an element's start tag and its text, or leaves them. */
+export type ContentRule = (text: string) => Piece | undefined;
 
 /**
  * Looks at a start tag, and sets new values for its attributes. To write more

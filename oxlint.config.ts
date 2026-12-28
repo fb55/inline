@@ -239,6 +239,9 @@ export default defineConfig({
             "jsdoc/require-param-type",
             "jsdoc/require-returns-type",
             "jsdoc/require-yields-type",
+            // Contradict `isolatedDeclarations`.
+            "typescript/no-inferrable-types",
+            "typescript/consistent-generic-constructors",
             // Would change the published types.
             "typescript/prefer-readonly-parameter-types",
         ),

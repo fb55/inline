@@ -14,6 +14,7 @@ const TOO_LARGE = "The result would be too large";
 
 /** What browsers send for each kind, so that servers choose the same file. */
 const accepted = {
+    font: "*/*",
     image: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
     page: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
     script: "*/*",
@@ -128,8 +129,29 @@ export class Loader {
 
         return {
             ready: settle(resource),
-            take: () => this.#take(cleanAddress(url).href, kind, result),
+            take: () => this.#take(url, kind, result),
         };
+    }
+
+    /**
+     * Note that the page does not get a resource, or reject in strict mode.
+     *
+     * @param address - The address.
+     * @param kind - What the page uses it for.
+     * @param error - The reason.
+     */
+    fail(address: URL, kind: ResourceKind, error: Error): void {
+        const { href } = cleanAddress(address);
+        if (this.#options.strict === true) {
+            this.#options.signal?.throwIfAborted();
+            throw new Error(`Cannot inline ${href}: ${error.message}`, {
+                cause: error,
+            });
+        }
+        const key = `${kind} ${href} ${error.message}`;
+        if (this.#failed.has(key)) return;
+        this.#failed.add(key);
+        this.failures.push({ address: href, error, kind });
     }
 
     /** Stop everything that is still loading. */
@@ -146,36 +168,23 @@ export class Loader {
      * @returns The resource, or `undefined` after noting a failure.
      */
     #take(
-        address: string,
+        address: URL,
         kind: ResourceKind,
         result: Resource | Error,
     ): Resource | undefined {
         if (result instanceof Error) {
-            this.#fail(address, kind, result);
+            this.fail(address, kind, result);
         } else if (
             this.#used + result.body.length > this.#maxTotalSize ||
             this.#uses >= MAX_USES
         ) {
-            this.#fail(address, kind, new RangeError(TOO_LARGE));
+            this.fail(address, kind, new RangeError(TOO_LARGE));
         } else {
             this.#used += result.body.length;
             this.#uses++;
             return result;
         }
         return undefined;
-    }
-
-    #fail(address: string, kind: ResourceKind, error: Error): void {
-        if (this.#options.strict === true) {
-            this.#options.signal?.throwIfAborted();
-            throw new Error(`Cannot inline ${address}: ${error.message}`, {
-                cause: error,
-            });
-        }
-        const key = `${kind} ${address}`;
-        if (this.#failed.has(key)) return;
-        this.#failed.add(key);
-        this.failures.push({ address, error, kind });
     }
 
     /**

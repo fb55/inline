@@ -23,9 +23,13 @@ const extensions: ReadonlyMap<string, string> = new Map([
     [".jpg", "image/jpeg"],
     [".js", "text/javascript"],
     [".mjs", "text/javascript"],
+    [".otf", "font/otf"],
     [".png", "image/png"],
     [".svg", "image/svg+xml"],
+    [".ttf", "font/ttf"],
     [".webp", "image/webp"],
+    [".woff", "font/woff"],
+    [".woff2", "font/woff2"],
     [".xhtml", "application/xhtml+xml"],
 ]);
 

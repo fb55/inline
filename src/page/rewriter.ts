@@ -1,9 +1,11 @@
 import { Parser } from "htmlparser2";
 
+import { MAY_REFER } from "../css/tokens.js";
 import { Output, type Piece } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
 import { Place } from "./place.js";
-import { declaresCharset, rules } from "./rules.js";
+import { declaresCharset, foreignRules, rules } from "./rules.js";
+import { rewriteStyleAttribute } from "./style.js";
 import { type Attribute, Tag } from "./tag.js";
 
 /** Browsers look for the encoding this far. */
@@ -123,16 +125,22 @@ export class PageRewriter {
         if (name !== "html") {
             this.#reserveCharset(name === "head" ? end : startIndex);
         }
-        const rule = rules.get(name);
-        if (!rule || this.#parser.isInForeignContext()) return;
-
-        const tag = new Tag(
-            this.#slice(startIndex + 1, this.#nameEnd),
-            new Map(this.#attributes),
-            this.#slice(this.#attributesEnd, end),
+        const isForeign = this.#parser.isInForeignContext();
+        const rule = (isForeign ? foreignRules : rules).get(name);
+        const hasStyle = MAY_REFER.test(
+            this.#attributes.get("style")?.value ?? "",
         );
+        if (!rule && !hasStyle) return;
+
+        const tag = new Tag({
+            attributes: new Map(this.#attributes),
+            isForeign,
+            name: this.#slice(startIndex + 1, this.#nameEnd),
+            tail: this.#slice(this.#attributesEnd, end),
+        });
+        if (hasStyle) rewriteStyleAttribute(tag, this.#page);
         if (declaresCharset(tag)) this.#charset.fill("");
-        const result = rule(tag, this.#page);
+        const result = rule?.(tag, this.#page);
         if (typeof result === "function") {
             this.#copyUntil(startIndex);
             this.#contentRule = result;
@@ -160,7 +168,9 @@ export class PageRewriter {
         const rule = this.#contentRule;
         if (!rule) return;
         this.#contentRule = undefined;
-        this.#replace(this.#offset, this.#parser.startIndex, rule(this.#text));
+        const piece = rule(this.#text);
+        if (piece === undefined) return;
+        this.#replace(this.#offset, this.#parser.startIndex, piece);
     }
 
     /**
