@@ -27,7 +27,7 @@ const LOADING_ATTRIBUTES = {
 const LINK_ATTRIBUTES = { href: undefined, rel: undefined, type: undefined };
 
 /**
- * Inline the stylesheet of a `<link>`.
+ * Inline the stylesheet of a `<link>`, also one that starts as a preload.
  *
  * @param tag - The `<link>`.
  * @param page - The page.
@@ -36,9 +36,7 @@ const LINK_ATTRIBUTES = { href: undefined, rel: undefined, type: undefined };
 export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
     const rel = tag.relations;
     const type = (tag.get("type") ?? "").trim().toLowerCase();
-    if (!rel.includes("stylesheet") || !["", "text/css"].includes(type)) {
-        return undefined;
-    }
+    if (!["", "text/css"].includes(type)) return undefined;
     const address = page.resolve(tag.get("href"), "style");
     if (!address) return undefined;
 
@@ -65,6 +63,7 @@ export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
             if (!stylesheet) return tag.print();
             // `<style>` is always on, unlike these.
             const needsLink =
+                !rel.includes("stylesheet") ||
                 rel.includes("alternate") ||
                 tag.get("disabled") !== undefined ||
                 NOT_AS_TEXT.test(stylesheet.text);

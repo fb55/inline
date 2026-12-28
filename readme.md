@@ -43,7 +43,7 @@ const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
 
-`failures` is a property of the stream.
+`failures` is a property of the stream. If the page has a content security policy in a `<meta>`, everything after it waits for the end of the page.
 
 ### Options
 
@@ -74,6 +74,8 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
+- **Preloads** of what is inlined go, unless they have an `onload` or `onerror`, which may do more. Those stay and get their file, except with an `imagesrcset`, which stays links.
+- A **content security policy** in a `<meta>` goes if something is inlined or a style of the page changes, as it allows the places that the page loaded from, not the page itself. If you need one, send it with the result.
 - **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. The text of a frame, in `srcdoc`, gets one of its own. Forms without an address send their data to that of the page. In a page that is a file, links stay relative, except to another drive and in a stylesheet that becomes a `data:` address; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
 

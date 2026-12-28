@@ -50,6 +50,8 @@ export class Loader {
     #uses = 0;
     readonly #page: URL;
     readonly #resources = new Map<string, Promise<Resource>>();
+    /** What `load` returned, in order. */
+    readonly #loading: Promise<Resource | undefined>[] = [];
     readonly #allowsFiles: boolean;
     readonly #failed = new Set<string>();
     /** Resources that wait for a free place, in order. */
@@ -134,8 +136,10 @@ export class Loader {
             }
         }
 
+        const ready = settle(resource);
+        this.#loading.push(ready);
         return {
-            ready: settle(resource),
+            ready,
             take: (size) => this.#take({ address: url, kind }, result, size),
         };
     }
@@ -159,6 +163,19 @@ export class Loader {
         if (this.#failed.has(key)) return;
         this.#failed.add(key);
         this.failures.push({ address: href, error, kind });
+    }
+
+    /**
+     * Wait until one of the resources so far is there.
+     *
+     * @returns Whether there is one that the page can use.
+     */
+    async hasResources(): Promise<boolean> {
+        for (const ready of this.#loading) {
+            // oxlint-disable-next-line no-await-in-loop -- They all load at the same time already.
+            if (await ready) return true;
+        }
+        return false;
     }
 
     /** Stop everything that is still loading. */

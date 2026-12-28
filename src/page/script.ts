@@ -5,8 +5,9 @@ import { checkIntegrity } from "../load/integrity.js";
 import type { Resource } from "../load/resource.js";
 import { printAddress } from "../script/address.js";
 import { addStart } from "../script/start.js";
+import type { Pending } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
-import type { Tag } from "./tag.js";
+import type { PendingValue, Tag } from "./tag.js";
 
 /** Text that would end the element early, or that HTML would change. */
 // oxlint-disable-next-line no-control-regex, require-unicode-regexp -- HTML replaces U+0000. With `u`, `i` would also match `ſcript`.
@@ -64,6 +65,57 @@ function keepAddress(code: string, link: string): string {
 }
 
 /**
+ * Load a classic script.
+ *
+ * @param tag - The tag that names it.
+ * @param page - The page.
+ * @param address - The address of the script.
+ * @returns The script with its address, once it is loaded.
+ */
+function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
+    const loading = page.loader.load(address, "script", (resource) => {
+        checkScript(resource);
+        checkIntegrity(resource, tag.get("integrity"));
+    });
+    return {
+        ready: Promise.all([loading.ready, tag.wait()]),
+        render() {
+            const script = loading.take();
+            if (!script) return undefined;
+            const source = decodeText(
+                script.body,
+                script.charset ?? tag.get("charset"),
+                page.encoding,
+            );
+            return keepAddress(source, page.link(address));
+        },
+    };
+}
+
+/**
+ * Inline a script that the page asks for early. Code in `onload` often gives
+ * the address to a `<script>`.
+ *
+ * @param tag - The `<link>`.
+ * @param page - The page.
+ * @returns What to write, or `undefined` to leave the tag.
+ */
+export function inlineScriptPreload(tag: Tag, page: Page): Pending | undefined {
+    const address = page.resolve(tag.get("href"), "script");
+    if (!address) return undefined;
+    const { ready, render } = loadClassic(tag, page, address);
+    return {
+        ready,
+        render() {
+            const code = render();
+            if (code === undefined) return tag.print();
+            const href = textToDataUrl("text/javascript", code);
+            return tag.print({ ...LOADING_ATTRIBUTES, href });
+        },
+    };
+}
+
+/**
  * Inline a classic script.
  *
  * @param tag - The start tag.
@@ -74,22 +126,12 @@ export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
     const address = page.resolve(tag.get("src"), "script");
     if (!address || !isClassicScript(tag)) return undefined;
 
-    const loading = page.loader.load(address, "script", (resource) => {
-        checkScript(resource);
-        checkIntegrity(resource, tag.get("integrity"));
-    });
-
+    const { ready, render } = loadClassic(tag, page, address);
     return (text) => ({
-        ready: Promise.all([loading.ready, tag.wait()]),
+        ready,
         render() {
-            const script = loading.take();
-            if (!script) return tag.print() + text;
-            const source = decodeText(
-                script.body,
-                script.charset ?? tag.get("charset"),
-                page.encoding,
-            );
-            const code = keepAddress(source, page.link(address));
+            const code = render();
+            if (code === undefined) return tag.print() + text;
             // `defer`, `async` and `onload` only work with an address, and
             // scripts can read the text of their own element.
             const needsAddress =

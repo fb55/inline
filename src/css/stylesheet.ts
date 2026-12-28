@@ -219,6 +219,8 @@ function startPart(
     const { base, isMoved, page } = context;
     const isRelative = isMoved && !URL.canParse(value);
     const full = isRelative ? URL.parse(value, base) : null;
+    // Without a new link, only a file that could be loaded changes the text.
+    if (full) page.changesText = true;
     const part: Part = {
         file: undefined,
         imported: undefined,

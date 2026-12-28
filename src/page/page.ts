@@ -18,7 +18,7 @@ const { dirname, relative } = posix;
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
 
 /**
- * Check that a response can be an image, a font or a video.
+ * Check that a response can be what an attribute names.
  *
  * @param file - The response.
  */
@@ -43,8 +43,14 @@ export class Page {
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
     readonly keepsAllSizes: boolean;
+    /** Whether a style of the page gets another text. */
+    changesText = false;
     /** The open `<picture>`, and whether every browser has found its image. */
     picture: { isDecided: boolean } | undefined;
+    /** Settles at the end of the page. */
+    readonly end: Promise<undefined>;
+    /** Say that the page ends. */
+    readonly finish: () => void;
     readonly #address: URL;
     /** The address as a link to it has it. */
     readonly ownLink: string;
@@ -66,6 +72,11 @@ export class Page {
             srcset,
         }: Pick<InlineOptions, "absoluteLinks" | "kinds" | "srcset">,
     ) {
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        this.end = promise;
+        this.finish = (): void => {
+            resolve(undefined);
+        };
         this.#address = address;
         this.loader = loader;
         this.#kinds = new Set(kinds);
@@ -139,7 +150,7 @@ export class Page {
      */
     loadAsUrl(
         address: URL,
-        kind: Exclude<ResourceKind, "script" | "style">,
+        kind: Exclude<ResourceKind, "style">,
     ): PendingValue {
         const loading = this.loader.load(address, kind, checkMedia);
         return {
