@@ -179,7 +179,7 @@ function startPart(reference: Reference, context: StylesheetContext): Part {
     const part: Part = {
         file: undefined,
         imported: undefined,
-        link: full?.href,
+        link: full ? page.link(full) : undefined,
         reference,
     };
     const address = isSpare ? undefined : page.resolve(value, kind, base);

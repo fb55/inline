@@ -28,14 +28,21 @@ function inlineLink(tag: Tag, page: Page): Pending | undefined {
 }
 
 /**
- * Use the address of a `<base>`. Only the first one counts.
+ * Use the address of a `<base>`. Only the first one counts. When all links are
+ * full addresses, it goes: links within the page would leave the file.
  *
  * @param tag - The `<base>`.
  * @param page - The page.
+ * @returns The tag without the address, or `undefined` to leave it.
  */
-function followBase(tag: Tag, page: Page): undefined {
+function followBase(tag: Tag, page: Page): string | undefined {
     const href = tag.get("href");
-    if (href !== undefined) page.setBase(href);
+    if (href === undefined) return undefined;
+    page.setBase(href);
+    if (!page.movesLinks) return undefined;
+    return tag.get("target") === undefined
+        ? ""
+        : tag.print({ href: undefined });
 }
 
 /**

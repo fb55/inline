@@ -3,6 +3,7 @@ import { decodeText } from "../encode/decode.js";
 import { isJavaScript } from "../encode/media-type.js";
 import { checkIntegrity } from "../load/integrity.js";
 import type { Resource } from "../load/resource.js";
+import { printAddress } from "../script/address.js";
 import type { ContentRule, Page } from "./page.js";
 import type { Tag } from "./tag.js";
 
@@ -54,16 +55,15 @@ function isClassicScript(tag: Tag): boolean {
  * their files. Bundles of webpack stop without it.
  *
  * @param code - The script.
- * @param address - Its address, as the element has it.
+ * @param link - Its address, as a link in the page has it.
  * @returns The script.
  */
-function keepAddress(code: string, address: URL): string {
+function keepAddress(code: string, link: string): string {
     if (!/\bcurrentScript\b/u.test(code)) return code;
-    const value = JSON.stringify(address.href);
     return code.replace(
         START,
         (start) =>
-            `${start};document.currentScript&&Object.defineProperty(document.currentScript,"src",{value:${value}});`,
+            `${start};document.currentScript&&Object.defineProperty(document.currentScript,"src",{value:${printAddress(link)}});`,
     );
 }
 
@@ -93,7 +93,7 @@ export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
                 script.charset ?? tag.get("charset"),
                 page.encoding,
             );
-            const code = keepAddress(source, address);
+            const code = keepAddress(source, page.link(address));
             // `defer` and `async` only work with an address, and scripts can
             // read the text of their own element.
             const needsAddress =

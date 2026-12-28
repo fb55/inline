@@ -89,11 +89,14 @@ function inlineSet(
     const largest = findLargest(candidates);
     if (!largest || !page.inlines("image")) return undefined;
     const chosen = page.keepsAllSizes ? candidates : [largest];
-    const images = chosen.map((candidate) => ({
-        candidate,
-        file: loadCandidate(candidate, page),
-        link: URL.parse(candidate.address, page.base)?.href,
-    }));
+    const images = chosen.map((candidate) => {
+        const address = URL.parse(candidate.address, page.base);
+        return {
+            candidate,
+            file: loadCandidate(candidate, page),
+            link: address ? page.link(address) : candidate.address,
+        };
+    });
     if (images.every(({ file }) => file === undefined)) return undefined;
 
     return {
@@ -106,7 +109,7 @@ function inlineSet(
             if (urls.every((url) => url === undefined)) return tag.print();
             const srcset = printSrcset(
                 images.map(({ candidate, link }, index) => ({
-                    address: urls[index] ?? link ?? candidate.address,
+                    address: urls[index] ?? link,
                     density: candidate.density,
                     width: candidate.width,
                 })),

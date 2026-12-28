@@ -47,21 +47,22 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 
 ### Options
 
-| Option         | Default             |                                                                                                                                                                                                  |
-| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `html`         |                     | The page, as a string or bytes. Only for `inline`.                                                                                                                                               |
-| `charset`      |                     | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do.                                  |
-| `kinds`        | all but `"media"`   | What to inline: `"font"`, `"image"`, `"media"` (audio and video), `"script"`, `"style"`.                                                                                                         |
-| `srcset`       | `"largest"`         | Which images of a `srcset` to inline: `"largest"` for the one with the largest width or density, or `"all"`.                                                                                     |
-| `allow`        | everything          | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
-| `files`        | for `file:` pages   | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
-| `load`         |                     | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
-| `maxSize`      | 100 MiB             | The most bytes a resource may have, after decompression.                                                                                                                                         |
-| `maxTotalSize` | 256 MiB             | The most bytes all resources may have together, counting each use.                                                                                                                               |
-| `strict`       | `false`             | Reject if a resource cannot be inlined, instead of leaving a link.                                                                                                                               |
-| `timeout`      | `30_000`            | The milliseconds a resource may take.                                                                                                                                                            |
-| `signal`       |                     | An `AbortSignal`. When it aborts, inline stops loading and rejects.                                                                                                                              |
-| `dispatcher`   | undici's global one | An [undici](https://undici.nodejs.org) dispatcher, for example a `ProxyAgent`.                                                                                                                   |
+| Option          | Default               |                                                                                                                                                                                                  |
+| --------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `html`          |                       | The page, as a string or bytes. Only for `inline`.                                                                                                                                               |
+| `charset`       |                       | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do.                                  |
+| `kinds`         | all but `"media"`     | What to inline: `"font"`, `"image"`, `"media"` (audio and video), `"script"`, `"style"`.                                                                                                         |
+| `srcset`        | `"largest"`           | Which images of a `srcset` to inline: `"largest"` for the one with the largest width or density, or `"all"`.                                                                                     |
+| `absoluteLinks` | but for `file:` pages | Whether links that stay in the page become full addresses.                                                                                                                                       |
+| `allow`         | everything            | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
+| `files`         | for `file:` pages     | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
+| `load`          |                       | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
+| `maxSize`       | 100 MiB               | The most bytes a resource may have, after decompression.                                                                                                                                         |
+| `maxTotalSize`  | 256 MiB               | The most bytes all resources may have together, counting each use.                                                                                                                               |
+| `strict`        | `false`               | Reject if a resource cannot be inlined, instead of leaving a link.                                                                                                                               |
+| `timeout`       | `30_000`              | The milliseconds a resource may take.                                                                                                                                                            |
+| `signal`        |                       | An `AbortSignal`. When it aborts, inline stops loading and rejects.                                                                                                                              |
+| `dispatcher`    | undici's global one   | An [undici](https://undici.nodejs.org) dispatcher, for example a `ProxyAgent`.                                                                                                                   |
 
 ## What happens to what
 
@@ -73,6 +74,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
+- **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. In a page that is a file, links stay relative; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
 
 ## Files from elsewhere

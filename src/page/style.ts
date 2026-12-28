@@ -95,7 +95,13 @@ export function rewriteStyle(tag: Tag, page: Page): ContentRule | undefined {
     if (!["", "text/css"].includes(type)) return undefined;
     const { base, encoding } = page;
     return (text) => {
-        const context = { base, depth: 0, encoding, isMoved: false, page };
+        const context = {
+            base,
+            depth: 0,
+            encoding,
+            isMoved: page.movesLinks,
+            page,
+        };
         const stylesheet = new Stylesheet(text, context);
         if (stylesheet.isPlain) return undefined;
         return {
@@ -123,7 +129,7 @@ export function rewriteStyleAttribute(tag: Tag, page: Page): void {
     const { base, encoding } = page;
     const stylesheet = new Stylesheet(
         tag.get("style") ?? "",
-        { base, depth: 0, encoding, isMoved: false, page },
+        { base, depth: 0, encoding, isMoved: page.movesLinks, page },
         true,
     );
     if (stylesheet.isPlain) return;

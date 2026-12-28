@@ -40,7 +40,7 @@ describe("loading", () => {
             "moved.js",
             "page",
         ]);
-        expect(html).toContain("<script src=moved.js>");
+        expect(html).toContain(`<script src="${site.base}moved.js">`);
         expect(failures.map(({ error }) => error.message)).toStrictEqual([
             "The address is not allowed",
         ]);
