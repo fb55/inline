@@ -16,6 +16,7 @@ const TOO_LARGE = "The result would be too large";
 const accepted = {
     font: "*/*",
     image: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+    media: "*/*",
     page: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
     script: "*/*",
     style: "text/css,*/*;q=0.1",
