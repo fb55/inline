@@ -44,7 +44,7 @@ const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
 
-`failures` and `removedPolicies` are properties of the stream. If the page has a content security policy in a `<meta>`, everything after it waits for the end of the page, unless you set `keepPolicies`.
+`failures` and `removedPolicies` are properties of the stream. If the page has modules, everything after the first one waits for the end of the page, because the import map has to come before it. After a content security policy in a `<meta>`, it does too, unless you set `keepPolicies`. Before the first module, each `<template>` waits for its own end, so a page in one big shadow root comes all at once.
 
 ### Options
 
@@ -69,6 +69,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 ## What happens to what
 
 - **Scripts** become the text of their element. With `defer`, `async` or `onload`, which have no effect on text, the script becomes a `data:` address instead, so it still runs at the same time. Text that contains `</script` does so too. `document.currentScript.src` stays the address the script came from.
+- **Modules** go into one import map before the first script that imports something, or before the `<template>` around that script, each as a `data:` address, with everything they import by a written-out address. They run once each, in the same order, and `import.meta.url` stays the address they came from; in a page that is a file, it moves with the result. Only a function that a cycle of imports calls before its module has run sees a `data:` address. The address of an `import()` that is put together while the script runs stays as it is; a relative one can fail inside an inlined script. Inside a module, `import.meta.resolve` can fail too, and such an `import()` of a name ignores the scopes of the import map, so it can load another version or fail. If the import map of the page changes an address twice, an `import()` in an external classic script may load the wrong file.
 - **Stylesheets** become `<style>` elements and keep their `media`. Alternate and disabled stylesheets stay `<link>` elements with a `data:` address.
 - **`@import`** gets the stylesheet as a `data:` address. Its `layer`, `supports` and media list stay as they are.
 - **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
@@ -77,7 +78,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
 - **Preloads** of what is inlined go, unless they have an `onload` or `onerror`, which may do more. Those stay and get their file, except with an `imagesrcset`, which stays links.
-- A **content security policy** in a `<meta>` goes if something is inlined or a style of the page changes, as it allows the places that the page loaded from, not the page itself. `removedPolicies` lists it, so that you can send one that fits the result. With `keepPolicies`, it stays; this suits one that only limits connections, for example.
+- A **content security policy** in a `<meta>` goes if something is inlined or a script or style of the page changes, as it allows the places that the page loaded from, not the page itself. `removedPolicies` lists it, so that you can send one that fits the result. With `keepPolicies`, it stays; this suits one that only limits connections, for example.
 - **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. The text of a frame, in `srcdoc`, gets one of its own. Forms without an address send their data to that of the page. In a page that is a file, links stay relative, except to another drive and in a stylesheet that becomes a `data:` address; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
 

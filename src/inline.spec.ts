@@ -134,11 +134,11 @@ describe("inline", () => {
         );
     });
 
-    it("leaves scripts that need more than their text", async () => {
+    it("leaves scripts that browsers skip", async () => {
         expect.hasAssertions();
 
         const html =
-            "<script type=module src=script.js></script><script nomodule src=script.js></script><script type=text/template src=script.js></script>";
+            "<script nomodule src=script.js></script><script type=text/template src=script.js></script>";
         const result = await run(html);
 
         expect(result.html).toBe(html);

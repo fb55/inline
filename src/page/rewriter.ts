@@ -2,7 +2,7 @@ import { Parser } from "htmlparser2";
 
 import { MAY_REFER } from "../css/tokens.js";
 import { mayLink, moveLinks } from "./links.js";
-import { Output, type Piece } from "./output.js";
+import { Output, type Pending, type Piece } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
 import { Place } from "./place.js";
 import { declaresCharset, foreignRules, rules } from "./rules.js";
@@ -45,6 +45,9 @@ export class PageRewriter {
     /** Where the page gets its `<meta charset>`, unless it has one. */
     readonly #charset = new Place();
     #charsetPosition: number | undefined;
+    #hasImportMap = false;
+    /** Before the open `<template>`, as an import map may do nothing in it. */
+    #beforeTemplate: Place | undefined;
 
     /**
      * @param page - The page.
@@ -60,7 +63,10 @@ export class PageRewriter {
             onclosetag: (name) => {
                 if (name === "picture") this.#page.picture = undefined;
                 if (name === "template" && !this.#parser.isInForeignContext()) {
-                    this.#page.picture = this.#page.templates.pop();
+                    this.#page.picture = this.#page.templates.pop()?.picture;
+                    if (this.#page.templates.length === 0) {
+                        this.#leaveTemplate();
+                    }
                 }
                 this.#closeTag();
             },
@@ -98,6 +104,7 @@ export class PageRewriter {
     /** Read what is left. */
     end(): void {
         this.#parser.end();
+        this.#leaveTemplate();
         this.#copyUntil(this.#offset + this.#source.length);
         this.#page.finish();
         if (this.#charsetPosition !== undefined) this.#declareCharset();
@@ -159,6 +166,7 @@ export class PageRewriter {
         if (hasStyle) rewriteStyleAttribute(tag, this.#page);
         if (declaresCharset(tag)) this.#charset.fill("");
         const result = rule?.(tag, this.#page);
+        if (this.#page.templates.length > 0) this.#enterTemplate(startIndex);
         if (typeof result === "function") {
             this.#copyUntil(startIndex);
             this.#element = { rule: result, tag, tagEnd: end };
@@ -182,11 +190,61 @@ export class PageRewriter {
         const { rule, tag, tagEnd } = this.#element;
         this.#element = undefined;
         const piece = rule(this.#text);
+        this.#addImportMap();
+        if (piece === null) {
+            this.#skipUntil(this.#parser.endIndex + 1);
+            return;
+        }
         this.#replace(
             this.#offset,
             piece === undefined ? tagEnd : this.#parser.startIndex,
             piece ?? printChanges(tag),
         );
+    }
+
+    /**
+     * Add the import map before the first script that needs it, or before the
+     * template around that. What goes in is known at the end of the page.
+     */
+    #addImportMap(): void {
+        if (this.#hasImportMap || !this.#page.modules.isUsed) return;
+        this.#hasImportMap = true;
+        this.#declareCharset();
+        if (this.#beforeTemplate) {
+            // It would be a child of the element with the shadow root.
+            this.#beforeTemplate.fill(this.#printMap(true));
+        } else {
+            this.output.add(this.#printMap());
+        }
+    }
+
+    #printMap(isRemoved = false): Pending {
+        return {
+            ready: this.#waitForModules(),
+            render: () => this.#page.modules.print(isRemoved),
+        };
+    }
+
+    /**
+     * Keep a place for the import map before a template, unless one is open.
+     *
+     * @param position - Where the template starts.
+     */
+    #enterTemplate(position: number): void {
+        if (this.#beforeTemplate || this.#hasImportMap) return;
+        this.#beforeTemplate = new Place();
+        this.#copyUntil(position);
+        this.output.add(this.#beforeTemplate);
+    }
+
+    #leaveTemplate(): void {
+        this.#beforeTemplate?.fill("");
+        this.#beforeTemplate = undefined;
+    }
+
+    async #waitForModules(): Promise<void> {
+        await this.#page.end;
+        await this.#page.modules.wait();
     }
 
     /**

@@ -28,7 +28,7 @@ const PRELOADED: ReadonlyMap<string | undefined, ResourceKind> = new Map([
 ]);
 
 /** The words of a `rel` that ask for something early. */
-const PRELOADS = new Set(["", "preload"]);
+const PRELOADS = new Set(["", "modulepreload", "preload"]);
 
 /** Attributes with code to run once a file is there, or is not. */
 const HANDLERS = ["onload", "onerror"];
@@ -58,14 +58,19 @@ function dropPreload(tag: Tag, page: Page): Piece | undefined {
 function inlineLink(tag: Tag, page: Page): Piece | undefined {
     const { relations } = tag;
     if (relations.includes("stylesheet")) return inlineStylesheet(tag, page);
-    const kind = PRELOADED.get(tag.get("as")?.toLowerCase());
-    if (relations.includes("preload") && kind && page.inlines(kind)) {
+    let kind: ResourceKind | undefined;
+    if (relations.includes("modulepreload")) {
+        kind = "script";
+    } else if (relations.includes("preload")) {
+        kind = PRELOADED.get(tag.get("as")?.toLowerCase());
+    }
+    if (kind && page.inlines(kind)) {
         // Its handlers may do more, such as turn it into a stylesheet.
         if (!HANDLERS.some((name) => tag.get(name) !== undefined)) {
             return dropPreload(tag, page);
         }
         if (kind === "style") return inlineStylesheet(tag, page);
-        if (kind === "script") {
+        if (relations.includes("preload") && kind === "script") {
             return inlineScriptPreload(tag, page);
         }
         // With a set of images, browsers ignore `href`. The set stays links.
@@ -119,11 +124,14 @@ function moveFrame(tag: Tag, page: Page): undefined {
 /**
  * Note that a `<template>` starts.
  *
- * @param _tag - The tag.
+ * @param tag - The tag.
  * @param page - The page.
  */
-function startTemplate(_tag: Tag, page: Page): undefined {
-    page.templates.push(page.picture);
+function startTemplate(tag: Tag, page: Page): undefined {
+    const isInert =
+        page.isInert ||
+        !/^(?:closed|open)$/iu.test(tag.get("shadowrootmode") ?? "");
+    page.templates.push({ isInert, picture: page.picture });
     page.picture = undefined;
 }
 
@@ -160,7 +168,8 @@ function changeCharset(tag: Tag): undefined {
 /**
  * Drop a content security policy once something is inlined. It allows the
  * places that the page loaded from, not the page itself. It may also name the
- * styles of the page by their hashes. The caller finds it on a list.
+ * scripts and styles of the page by their hashes. The caller finds it on a
+ * list.
  *
  * @param tag - The `<meta>`.
  * @param page - The page.

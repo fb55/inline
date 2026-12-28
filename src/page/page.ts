@@ -6,6 +6,7 @@ import { printMediaType } from "../encode/media-type.js";
 import type { Loader } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
 import type { InlineOptions, ResourceKind } from "../options.js";
+import { Modules } from "../script/modules.js";
 import type { Piece } from "./output.js";
 import type { PendingValue, Tag } from "./tag.js";
 
@@ -35,10 +36,11 @@ export class Page {
     readonly loader: Loader;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
-    /** The `<picture>` around each open `<template>`. */
-    readonly templates: Page["picture"][] = [];
+    /** The open `<template>` elements, with the `<picture>` around each. */
+    readonly templates: { isInert: boolean; picture: Page["picture"] }[] = [];
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
+    readonly modules: Modules = new Modules(this);
     /** Whether links get full addresses, because the page is moved. */
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
@@ -47,7 +49,7 @@ export class Page {
     readonly keepsPolicies: boolean;
     /** The text of each content security policy that was removed so far. */
     readonly removedPolicies: string[] = [];
-    /** Whether a style of the page gets another text. */
+    /** Whether a script or style of the page gets another text. */
     changesText = false;
     /** The open `<picture>`, and whether every browser has found its image. */
     picture: { isDecided: boolean } | undefined;
@@ -111,6 +113,16 @@ export class Page {
      */
     get base(): URL {
         return this.#base ?? this.#address;
+    }
+
+    /**
+     * Whether this is in a `<template>`, where scripts and import maps do
+     * nothing. A shadow root is part of the page.
+     *
+     * @returns Whether such a template is open.
+     */
+    get isInert(): boolean {
+        return this.templates.at(-1)?.isInert === true;
     }
 
     /**
@@ -230,8 +242,11 @@ export class Page {
     }
 }
 
-/** Writes an element's start tag and its text, or leaves them. */
-export type ContentRule = (text: string) => Piece | undefined;
+/**
+ * Writes an element's start tag and its text, or leaves them. `null` removes
+ * the element.
+ */
+export type ContentRule = (text: string) => Piece | null | undefined;
 
 /**
  * Looks at a start tag, and sets new values for its attributes. To write more
