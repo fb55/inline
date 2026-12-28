@@ -92,7 +92,7 @@ function inlineSet(
     const images = chosen.map((candidate) => ({
         candidate,
         file: loadCandidate(candidate, page),
-        link: URL.parse(candidate.address, page.base)?.href,
+        link: page.move(candidate.address) ?? candidate.address,
     }));
     if (images.every(({ file }) => file === undefined)) return undefined;
 
@@ -106,7 +106,7 @@ function inlineSet(
             if (urls.every((url) => url === undefined)) return tag.print();
             const srcset = printSrcset(
                 images.map(({ candidate, link }, index) => ({
-                    address: urls[index] ?? link ?? candidate.address,
+                    address: urls[index] ?? link,
                     density: candidate.density,
                     width: candidate.width,
                 })),

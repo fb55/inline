@@ -56,6 +56,8 @@ export class Tag {
     /** What follows the last attribute, such as `>`. */
     readonly #tail: string;
     readonly #values = new Map<string, PendingValue>();
+    /** New values that need no waiting. Those in `#values` come first. */
+    readonly #replacements = new Map<string, string>();
 
     /**
      * @param source - The parts of the tag.
@@ -71,10 +73,10 @@ export class Tag {
     /**
      * Whether an attribute gets a new value.
      *
-     * @returns Whether `set` was called.
+     * @returns Whether `set` or `replace` was called.
      */
     get isChanged(): boolean {
-        return this.#values.size > 0;
+        return this.#values.size > 0 || this.#replacements.size > 0;
     }
 
     /**
@@ -106,6 +108,17 @@ export class Tag {
         this.#values.set(name, value);
     }
 
+    /**
+     * Give an attribute another value. If `set` is called as well, this is the
+     * value for when that has none.
+     *
+     * @param name - The name of the attribute. If the tag has none, it gets one.
+     * @param value - The value.
+     */
+    replace(name: string, value: string): void {
+        this.#replacements.set(name, value);
+    }
+
     /** Wait until all values are known. */
     async wait(): Promise<void> {
         await Promise.all(
@@ -126,11 +139,18 @@ export class Tag {
             if (Object.hasOwn(changes, key)) {
                 result += printAttribute(key, changes[key]);
             } else {
-                const value = this.#values.get(key)?.render();
+                const value =
+                    this.#values.get(key)?.render() ??
+                    this.#replacements.get(key);
                 result +=
                     value === undefined
                         ? ` ${source}`
                         : printAttribute(key, value);
+            }
+        }
+        for (const [key, value] of this.#replacements) {
+            if (!this.#attributes.has(key)) {
+                result += printAttribute(key, value);
             }
         }
         // A `/` says nothing on an HTML element with a new name.

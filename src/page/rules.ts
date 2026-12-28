@@ -28,16 +28,42 @@ function inlineLink(tag: Tag, page: Page): Pending | undefined {
 }
 
 /**
- * Use the address of a `<base>`. Only the first one counts.
+ * Use the address of a `<base>`. Only the first one counts. When all links are
+ * full addresses, it goes: links within the page would leave the file.
  *
  * @param tag - The `<base>`.
  * @param page - The page.
+ * @returns The tag without the address, or `undefined` to leave it.
  */
-function followBase(tag: Tag, page: Page): undefined {
+function followBase(tag: Tag, page: Page): string | undefined {
     // What is in a template is not part of the page yet.
-    if (page.templates.length > 0) return;
+    if (page.templates.length > 0) return undefined;
     const href = tag.get("href");
-    if (href !== undefined) page.setBase(href);
+    if (href === undefined) return undefined;
+    page.setBase(href);
+    if (!page.movesLinks) return undefined;
+    return tag.get("target") === undefined
+        ? ""
+        : tag.print({ href: undefined });
+}
+
+/**
+ * Give the text of a frame the `<base>` that it takes from the page.
+ *
+ * @param tag - The `<iframe>`.
+ * @param page - The page.
+ */
+function moveFrame(tag: Tag, page: Page): undefined {
+    const text = tag.get("srcdoc");
+    if (
+        !page.movesLinks ||
+        text === undefined ||
+        /<base\s[^<>]*href/iu.test(text)
+    ) {
+        return;
+    }
+    const href = page.base.href.replaceAll("&", "&amp;");
+    tag.replace("srcdoc", `<base href="${href}">${text}`);
 }
 
 /**
@@ -86,6 +112,7 @@ export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["audio", inlineMedia],
     ["base", followBase],
     ["body", inlineBackground],
+    ["iframe", moveFrame],
     ["img", inlineImage],
     ["input", inlineImageButton],
     ["link", inlineLink],

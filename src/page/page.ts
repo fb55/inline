@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import type { Stylesheet } from "../css/stylesheet.js";
 import { toDataUrl } from "../encode/data-url.js";
 import { printMediaType } from "../encode/media-type.js";
@@ -9,6 +11,8 @@ import type { PendingValue, Tag } from "./tag.js";
 
 // oxlint-disable-next-line no-script-url -- Listed so that nothing loads it.
 const JAVASCRIPT = "javascript:";
+
+const { dirname, relative } = posix;
 
 /** Schemes with nothing to load, or nothing that can be loaded again. */
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
@@ -35,11 +39,15 @@ export class Page {
     readonly templates: Page["picture"][] = [];
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
+    /** Whether links get full addresses, because the page is moved. */
+    readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
     readonly keepsAllSizes: boolean;
     /** The open `<picture>`, and whether every browser has found its image. */
     picture: { isDecided: boolean } | undefined;
     readonly #address: URL;
+    /** The address as a link to it has it. */
+    readonly ownLink: string;
     /** The address of the first `<base>`. */
     #base: URL | undefined;
     readonly #kinds: ReadonlySet<ResourceKind>;
@@ -53,14 +61,17 @@ export class Page {
         address: URL,
         loader: Loader,
         {
+            absoluteLinks = address.protocol !== "file:",
             kinds = ["font", "image", "script", "style"],
             srcset,
-        }: Pick<InlineOptions, "kinds" | "srcset">,
+        }: Pick<InlineOptions, "absoluteLinks" | "kinds" | "srcset">,
     ) {
         this.#address = address;
         this.loader = loader;
         this.#kinds = new Set(kinds);
+        this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";
+        this.ownLink = this.link(address);
     }
 
     /**
@@ -145,6 +156,57 @@ export class Page {
                 );
             },
         };
+    }
+
+    /**
+     * Write an address from elsewhere, such as a stylesheet, for the page.
+     *
+     * @param address - The address.
+     * @returns The address. From one file to another, it is relative.
+     */
+    link(address: URL): string {
+        const { base } = this;
+        const isFile =
+            address.protocol === "file:" && base.protocol === "file:";
+        if (!isFile || this.movesLinks || address.host !== base.host) {
+            return address.href;
+        }
+        // No relative address leads to another drive of Windows.
+        const [from, to] = [base, address].map(
+            ({ pathname }) => /^\/[a-z]:(?=\/|$)/iu.exec(pathname)?.[0],
+        );
+        if (from !== to) return address.href;
+        const nameStart = address.pathname.lastIndexOf("/") + 1;
+        const directory = relative(
+            dirname(`${base.pathname}.`),
+            address.pathname.slice(0, nameStart),
+        );
+        const path =
+            (directory && `${directory}/`) + address.pathname.slice(nameStart);
+        // Nothing would be the page itself, and a colon would end a scheme.
+        const start = path === "" || path.includes(":") ? "./" : "";
+        return `${start}${path}${address.search}${address.hash}`;
+    }
+
+    /**
+     * Write an address of the page so that it works from anywhere.
+     *
+     * @param value - The address, as it is written.
+     * @returns The full address, or just the fragment if it names a part of
+     *   the page. `undefined` if it can stay as it is.
+     */
+    move(value: string): string | undefined {
+        const address = URL.parse(value, this.base);
+        if (!address) return undefined;
+        const link = this.link(address);
+        // Without a `<base>`, an empty address stays the page, wherever it is.
+        if (value.trim() === "" && link === this.ownLink) return undefined;
+        const hash = link.indexOf("#");
+        if (hash !== -1 && link.slice(0, hash) === this.ownLink) {
+            const fragment = link.slice(hash);
+            return fragment === value ? undefined : fragment;
+        }
+        return URL.parse(value)?.href === link ? undefined : link;
     }
 }
 

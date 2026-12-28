@@ -61,13 +61,14 @@ export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
     return {
         ready: wait(),
         render() {
-            const css = loading.take()?.render();
-            if (css === undefined) return tag.print();
+            const stylesheet = loading.take();
+            if (!stylesheet) return tag.print();
             // `<style>` is always on, unlike these.
             const needsLink =
                 rel.includes("alternate") ||
                 tag.get("disabled") !== undefined ||
-                NOT_AS_TEXT.test(css);
+                NOT_AS_TEXT.test(stylesheet.text);
+            const css = stylesheet.render([], needsLink);
             if (needsLink) {
                 return tag.print({
                     ...LOADING_ATTRIBUTES,
@@ -95,7 +96,13 @@ export function rewriteStyle(tag: Tag, page: Page): ContentRule | undefined {
     if (!["", "text/css"].includes(type)) return undefined;
     const { base, encoding } = page;
     return (text) => {
-        const context = { base, depth: 0, encoding, isMoved: false, page };
+        const context = {
+            base,
+            depth: 0,
+            encoding,
+            isMoved: page.movesLinks,
+            page,
+        };
         const stylesheet = new Stylesheet(text, context);
         if (stylesheet.isPlain) return undefined;
         return {
@@ -123,7 +130,7 @@ export function rewriteStyleAttribute(tag: Tag, page: Page): void {
     const { base, encoding } = page;
     const stylesheet = new Stylesheet(
         tag.get("style") ?? "",
-        { base, depth: 0, encoding, isMoved: false, page },
+        { base, depth: 0, encoding, isMoved: page.movesLinks, page },
         true,
     );
     if (stylesheet.isPlain) return;

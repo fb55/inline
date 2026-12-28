@@ -1,6 +1,7 @@
 import { Parser } from "htmlparser2";
 
 import { MAY_REFER } from "../css/tokens.js";
+import { mayLink, moveLinks } from "./links.js";
 import { Output, type Piece } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
 import { Place } from "./place.js";
@@ -145,7 +146,7 @@ export class PageRewriter {
         const hasStyle = MAY_REFER.test(
             this.#attributes.get("style")?.value ?? "",
         );
-        if (!rule && !hasStyle) return;
+        if (!rule && !hasStyle && !mayLink(name, isForeign)) return;
 
         const tag = new Tag({
             attributes: new Map(this.#attributes),
@@ -153,6 +154,7 @@ export class PageRewriter {
             name: this.#slice(startIndex + 1, this.#nameEnd),
             tail: this.#slice(this.#attributesEnd, end),
         });
+        moveLinks(tag, this.#page);
         if (hasStyle) rewriteStyleAttribute(tag, this.#page);
         if (declaresCharset(tag)) this.#charset.fill("");
         const result = rule?.(tag, this.#page);
