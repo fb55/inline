@@ -3,11 +3,49 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { inline } from "../index.js";
-import { run } from "../test/run.js";
+import { files, run } from "../test/run.js";
 import { type SiteFile, serve } from "../test/site.js";
 import { Loader } from "./loader.js";
 
 describe("loading", () => {
+    it("asks about every address, also after a redirect", async () => {
+        expect.hasAssertions();
+
+        const asked: string[] = [];
+        const site = await serve({
+            ...files,
+            "moved.js": (_request, response) => {
+                response.writeHead(302, { location: "secret.js" }).end();
+            },
+            page: [
+                "text/html",
+                "<script src=moved.js></script><img src=image.png>",
+            ],
+        });
+        const { failures, html } = await inline(`${site.base}page`, {
+            allow({ pathname }, { kind }) {
+                asked.push(`${kind} ${pathname}`);
+                return Promise.resolve(pathname !== "/secret.js");
+            },
+        });
+
+        expect(asked.toSorted()).toStrictEqual([
+            "image /image.png",
+            "page /page",
+            "script /moved.js",
+            "script /secret.js",
+        ]);
+        expect(site.requests.toSorted()).toStrictEqual([
+            "image.png",
+            "moved.js",
+            "page",
+        ]);
+        expect(html).toContain("<script src=moved.js>");
+        expect(failures.map(({ error }) => error.message)).toStrictEqual([
+            "The address is not allowed",
+        ]);
+    });
+
     it("keeps credentials with their server", async () => {
         expect.hasAssertions();
 
@@ -120,5 +158,148 @@ describe("loading", () => {
             "The address is not a file",
             "The file is not on this machine",
         ]);
+    });
+
+    it("lets the caller answer", async () => {
+        expect.hasAssertions();
+
+        const html =
+            "<link rel=stylesheet href=app:a.css><img src=image.png><img src=a.svg><img src=gone.png><img src=ftp://a/>";
+        const result = await run(
+            html,
+            {},
+            {
+                load(address) {
+                    if (address.protocol === "app:") {
+                        return new Response("a{}", {
+                            headers: { "content-type": "text/css" },
+                        });
+                    }
+                    if (address.pathname === "/a.svg") {
+                        return new Response(Buffer.from("<svg/>"));
+                    }
+                    return address.pathname === "/gone.png"
+                        ? new Response("", { status: 410 })
+                        : undefined;
+                },
+            },
+        );
+
+        expect(result).toStrictEqual({
+            failures: [
+                "image gone.png: The loader answered 410",
+                "image ftp://a/: inline cannot load ftp: addresses",
+            ],
+            html: '<style>a{}</style><img src="data:image/png,PNG"><img src="data:image/svg+xml,<svg/>"><img src=gone.png><img src=ftp://a/>',
+            requests: ["image.png"],
+        });
+    });
+
+    it("lets a page use files if the caller says so", async () => {
+        expect.hasAssertions();
+
+        const html = `<script src="${import.meta.url}"></script>`;
+        const allowed = await run(html, {}, { files: true });
+        const refused = await inline(import.meta.url, { files: false, html });
+
+        expect(allowed.failures).toStrictEqual([]);
+        expect(refused.failures).toHaveLength(1);
+    });
+
+    it("keeps to the size limits", async () => {
+        expect.hasAssertions();
+
+        const result = await run(
+            "<img src=4><img src=8><img src=4><img src=4><img src=2>",
+            {
+                2: ["", "22"],
+                4: ["", "4444"],
+                8: (_request, response) => {
+                    response.writeHead(200, { "content-encoding": "gzip" });
+                    response.end(gzipSync("88888888"));
+                },
+            },
+            { maxSize: 6, maxTotalSize: 10 },
+        );
+
+        expect(result.html).toBe(
+            '<img src="data:application/octet-stream,4444"><img src=8><img src="data:application/octet-stream,4444"><img src=4><img src="data:application/octet-stream,22">',
+        );
+        expect(result.failures).toStrictEqual([
+            "image 8: The file has more than 6 bytes",
+            "image 4: The result would be too large",
+        ]);
+    });
+
+    it("rejects in strict mode", async () => {
+        expect.hasAssertions();
+
+        await expect(
+            run("<img src=missing.png>", {}, { strict: true }),
+        ).rejects.toThrow(
+            /^Cannot inline http:.*missing\.png: The server answered 404/u,
+        );
+    });
+
+    it("loads a page that is a file and may not use files", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await inline("file:///page.html", {
+            files: false,
+            load: () => new Response(Buffer.from("<img src=a.png>")),
+        });
+
+        expect(failures.map(({ error }) => error.message)).toStrictEqual([
+            "The page may not use files",
+        ]);
+    });
+
+    it("skips what still waits once there is too much", async () => {
+        expect.hasAssertions();
+
+        let requests = 0;
+        const { failures } = await run(
+            Array.from({ length: 20 }, (_, index) => `<img src=${index}>`).join(
+                "",
+            ),
+            {},
+            {
+                load() {
+                    requests++;
+                    return new Response("four");
+                },
+                maxTotalSize: 3,
+            },
+        );
+
+        expect(failures).toHaveLength(20);
+        expect(requests).toBe(8);
+    });
+
+    it("gives up on functions that never answer", async () => {
+        expect.hasAssertions();
+
+        const { promise } = Promise.withResolvers<undefined>();
+        const reason = new Error("Enough");
+        const { failures } = await run(
+            "<img src=a.png>",
+            {},
+            { load: () => promise, timeout: 20 },
+        );
+
+        expect(failures).toStrictEqual([
+            "image a.png: The operation was aborted due to timeout",
+        ]);
+        await expect(
+            run(
+                "<img src=a.png>",
+                {},
+                {
+                    load: () => promise,
+                    signal: AbortSignal.abort(reason),
+                    strict: true,
+                },
+            ),
+        ).rejects.toBe(reason);
     });
 });

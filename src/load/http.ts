@@ -21,6 +21,8 @@ const MAX_REDIRECTS = 20;
 export interface HttpOptions {
     /** The `Accept` header. */
     accept: string;
+    /** Rejects if a redirect must not be followed. */
+    check: (address: URL) => Promise<void>;
     dispatcher: Dispatcher | undefined;
     maxSize: number;
     /** Stops the request. */
@@ -121,6 +123,7 @@ export async function loadHttp(
         const next = readRedirect(current, response);
         if (next) {
             drop(response);
+            await options.check(next);
             current = next;
         } else if (statusCode < 200 || statusCode >= 300) {
             drop(response);
