@@ -3,7 +3,7 @@ import { toDataUrl } from "../encode/data-url.js";
 import { printMediaType } from "../encode/media-type.js";
 import type { Loader } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
-import type { ResourceKind } from "../options.js";
+import type { InlineOptions, ResourceKind } from "../options.js";
 import type { Piece } from "./output.js";
 import type { PendingValue, Tag } from "./tag.js";
 
@@ -14,7 +14,7 @@ const JAVASCRIPT = "javascript:";
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
 
 /**
- * Check that a response can be an image or a font.
+ * Check that a response can be an image, a font or a video.
  *
  * @param file - The response.
  */
@@ -33,6 +33,10 @@ export class Page {
     encoding = "utf-8";
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
+    /** Keep every image of a `srcset`, not just the largest. */
+    readonly keepsAllSizes: boolean;
+    /** The open `<picture>`, and whether every browser has found its image. */
+    picture: { isDecided: boolean } | undefined;
     readonly #address: URL;
     /** The address of the first `<base>`. */
     #base: URL | undefined;
@@ -41,16 +45,20 @@ export class Page {
     /**
      * @param address - The address of the page.
      * @param loader - Loads the resources.
-     * @param kinds - What to inline.
+     * @param options - What to inline.
      */
     constructor(
         address: URL,
         loader: Loader,
-        kinds: readonly ResourceKind[] = ["font", "image", "script", "style"],
+        {
+            kinds = ["font", "image", "script", "style"],
+            srcset,
+        }: Pick<InlineOptions, "kinds" | "srcset">,
     ) {
         this.#address = address;
         this.loader = loader;
         this.#kinds = new Set(kinds);
+        this.keepsAllSizes = srcset === "all";
     }
 
     /**
@@ -73,6 +81,16 @@ export class Page {
     }
 
     /**
+     * Tell if a kind of resource goes into the page.
+     *
+     * @param kind - The kind.
+     * @returns Whether it does.
+     */
+    inlines(kind: ResourceKind): boolean {
+        return this.#kinds.has(kind);
+    }
+
+    /**
      * Find the resource an address names.
      *
      * @param value - The address, as it is written.
@@ -85,22 +103,26 @@ export class Page {
         kind: ResourceKind,
         base: URL = this.base,
     ): URL | undefined {
-        if (!this.#kinds.has(kind) || value === undefined) return undefined;
-        // An empty address would name the page itself.
-        const address = value.trim() === "" ? null : URL.parse(value, base);
+        if (!this.inlines(kind) || value === undefined) return undefined;
+        // Nothing, or just a fragment, would name the page itself.
+        const isPage = /^\s*(?:#|$)/u.test(value);
+        const address = isPage ? null : URL.parse(value, base);
         return address === null || LOCAL.has(address.protocol)
             ? undefined
             : address;
     }
 
     /**
-     * Load an image or a font, as a `data:` address.
+     * Load a resource that needs no changes, as a `data:` address.
      *
      * @param address - Where it is.
      * @param kind - What the page uses it for.
      * @returns The new address, once it is loaded.
      */
-    loadAsUrl(address: URL, kind: "font" | "image"): PendingValue {
+    loadAsUrl(
+        address: URL,
+        kind: Exclude<ResourceKind, "script" | "style">,
+    ): PendingValue {
         const loading = this.loader.load(address, kind, checkMedia);
         return {
             ready: loading.ready,

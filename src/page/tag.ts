@@ -78,6 +78,15 @@ export class Tag {
     }
 
     /**
+     * The words of the `rel` attribute.
+     *
+     * @returns The words in lowercase.
+     */
+    get relations(): string[] {
+        return (this.get("rel") ?? "").toLowerCase().split(/\s+/u);
+    }
+
+    /**
      * Read an attribute.
      *
      * @param name - The name.

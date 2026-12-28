@@ -3,7 +3,7 @@ import type { Dispatcher } from "undici";
 /**
  * What a page uses a resource for.
  */
-export type ResourceKind = "font" | "image" | "script" | "style";
+export type ResourceKind = "font" | "image" | "media" | "script" | "style";
 
 /**
  * What inline wants to load an address for.
@@ -28,8 +28,16 @@ export interface LoadFailure {
  * Options for {@link InlineStream}.
  */
 export interface InlineOptions {
-    /** Which resources to inline. All kinds by default. */
+    /**
+     * Which resources to inline. All but `"media"`, which stands for audio and
+     * video, by default.
+     */
     kinds?: readonly ResourceKind[];
+    /**
+     * Which images of a `srcset` to inline: the one with the largest width or
+     * density, or all of them. `"largest"` by default.
+     */
+    srcset?: "all" | "largest";
     /** The encoding of the page that its `Content-Type` names, if any. */
     charset?: string;
     /** The milliseconds a resource may take. 30,000 by default. */
