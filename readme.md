@@ -83,6 +83,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
+- **`<use>`** of an element in another SVG file gets a copy of that element, with all it refers to, at the end of the page, as browsers don't accept `data:` addresses there. Like browsers, inline only takes files from the origin of the page.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
 - **Preloads** of what is inlined go, unless they have an `onload` that turns them into a stylesheet.
 - A **content security policy** in a `<meta>` goes if something is inlined, as it allows the places that the page loaded from, not the page itself. If you need one, send it with the result.
@@ -93,7 +94,6 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 
 - inline does not run the scripts of a page. It follows the imports of modules, but whatever else scripts load while they run stays on the web: data, chunks of classic bundles, images in attributes such as `data-src`. To save such a page as it looks after its scripts ran, use a tool with a browser, for example [SingleFile](https://github.com/gildas-lormeau/single-file-cli).
 - Pages in an `<iframe>` or `<object>` stay links, and links in a `srcdoc` stay as they are.
-- Icons that `<use>` takes from another SVG file stay links. Browsers don't accept `data:` addresses there.
 - An image that the page uses several times is in the result several times.
 - It does not minify anything, and it reads HTML, not XHTML.
 

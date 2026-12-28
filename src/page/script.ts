@@ -4,7 +4,8 @@ import { isJavaScript } from "../encode/media-type.js";
 import { checkIntegrity } from "../load/integrity.js";
 import type { Resource } from "../load/resource.js";
 import { printAddress } from "../script/address.js";
-import type { ContentRule, Page } from "./page.js";
+import type { Page } from "./page.js";
+import type { ContentRule } from "./rule.js";
 import type { Tag } from "./tag.js";
 
 /** Text that would end the element early, or that HTML would change. */

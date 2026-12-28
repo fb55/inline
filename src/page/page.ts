@@ -7,8 +7,8 @@ import type { Loader } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
 import type { InlineOptions, ResourceKind } from "../options.js";
 import { Modules } from "../script/modules.js";
-import type { Piece } from "./output.js";
-import type { PendingValue, Tag } from "./tag.js";
+import { Sprites } from "../svg/sprites.js";
+import type { PendingValue } from "./tag.js";
 
 // oxlint-disable-next-line no-script-url -- Listed so that nothing loads it.
 const JAVASCRIPT = "javascript:";
@@ -34,11 +34,13 @@ function checkMedia({ essence }: Resource): void {
  */
 export class Page {
     readonly loader: Loader;
+    readonly origin: string;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     readonly modules: Modules = new Modules(this);
+    readonly sprites: Sprites = new Sprites(this);
     /** Whether links get full addresses, because the page is moved. */
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
@@ -77,6 +79,7 @@ export class Page {
         };
         this.#address = address;
         this.loader = loader;
+        this.origin = address.origin;
         this.#kinds = new Set(kinds);
         this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";
@@ -198,16 +201,3 @@ export class Page {
         return URL.parse(value)?.href === link ? undefined : link;
     }
 }
-
-/**
- * Writes an element's start tag and its text, or leaves them. `null` removes
- * the element.
- */
-export type ContentRule = (text: string) => Piece | null | undefined;
-
-/**
- * Looks at a start tag, and sets new values for its attributes. To write more
- * than the tag, it returns what to write in its place, or how to write it
- * together with the text of the element.
- */
-export type Rule = (tag: Tag, page: Page) => ContentRule | Piece | undefined;

@@ -3,8 +3,9 @@ import { Parser } from "htmlparser2";
 import { MAY_REFER } from "../css/tokens.js";
 import { mayLink, moveLinks } from "./links.js";
 import { Output, type Piece } from "./output.js";
-import type { ContentRule, Page } from "./page.js";
+import type { Page } from "./page.js";
 import { Place } from "./place.js";
+import type { ContentRule } from "./rule.js";
 import { declaresCharset, foreignRules, rules } from "./rules.js";
 import { rewriteStyleAttribute } from "./style.js";
 import { type Attribute, Tag } from "./tag.js";
@@ -86,6 +87,11 @@ export class PageRewriter {
     end(): void {
         this.#parser.end();
         this.#copyUntil(this.#offset + this.#source.length);
+        const { sprites } = this.#page;
+        this.output.add({
+            ready: sprites.wait(),
+            render: () => sprites.print(),
+        });
         this.#page.finish();
         if (this.#charsetPosition !== undefined) this.#declareCharset();
     }

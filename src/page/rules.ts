@@ -7,10 +7,12 @@ import {
     inlineMedia,
     inlineSource,
     inlineSvgImage,
+    inlineSvgUse,
     startPicture,
 } from "./images.js";
 import type { Piece } from "./output.js";
-import type { Page, Rule } from "./page.js";
+import type { Page } from "./page.js";
+import type { Rule } from "./rule.js";
 import { inlineScript } from "./script.js";
 import { inlineStylesheet, rewriteStyle } from "./style.js";
 import type { Tag } from "./tag.js";
@@ -177,4 +179,5 @@ export const foreignRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["feimage", inlineSvgImage],
     ["image", inlineSvgImage],
     ["style", rewriteStyle],
+    ["use", inlineSvgUse],
 ]);

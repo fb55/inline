@@ -221,6 +221,21 @@ export function inlineSvgImage(tag: Tag, page: Page): undefined {
 }
 
 /**
+ * Inline what a `<use>` shows from another file.
+ *
+ * @param tag - The tag.
+ * @param page - The page.
+ */
+export function inlineSvgUse(tag: Tag, page: Page): undefined {
+    const name = tag.get("href") === undefined ? "xlink:href" : "href";
+    const address = page.resolve(tag.get(name), "image");
+    // Browsers compare with the page here, not with its `<base>`.
+    if (address && address.hash !== "" && address.origin === page.origin) {
+        tag.set(name, page.sprites.use(address));
+    }
+}
+
+/**
  * Inline an icon.
  *
  * @param tag - A `<link>`.

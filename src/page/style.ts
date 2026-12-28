@@ -6,7 +6,8 @@ import {
 import { textToDataUrl } from "../encode/data-url.js";
 import { checkIntegrity } from "../load/integrity.js";
 import type { Pending } from "./output.js";
-import type { ContentRule, Page } from "./page.js";
+import type { Page } from "./page.js";
+import type { ContentRule } from "./rule.js";
 import type { Tag } from "./tag.js";
 
 /** Text that would end the element early, or that HTML would change. */
