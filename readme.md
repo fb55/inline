@@ -47,14 +47,20 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 
 ### Options
 
-| Option       | Default             |                                                                                                                                                                 |
-| ------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `html`       |                     | The page, as a string or bytes. Only for `inline`.                                                                                                              |
-| `charset`    |                     | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do. |
-| `kinds`      | all                 | What to inline: `"image"`, `"script"`, `"style"`.                                                                                                               |
-| `timeout`    | `30_000`            | The milliseconds a resource may take.                                                                                                                           |
-| `signal`     |                     | An `AbortSignal`. When it aborts, inline stops loading and rejects. To end a stream that waits for input, give it to `pipeThrough` too.                         |
-| `dispatcher` | undici's global one | An [undici](https://undici.nodejs.org) dispatcher, for example a `ProxyAgent`.                                                                                  |
+| Option         | Default             |                                                                                                                                                                                                  |
+| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `html`         |                     | The page, as a string or bytes. Only for `inline`.                                                                                                                                               |
+| `charset`      |                     | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do.                                  |
+| `kinds`        | all                 | What to inline: `"image"`, `"script"`, `"style"`.                                                                                                                                                |
+| `allow`        | everything          | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
+| `files`        | for `file:` pages   | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
+| `load`         |                     | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
+| `maxSize`      | 100 MiB             | The most bytes a resource may have, after decompression.                                                                                                                                         |
+| `maxTotalSize` | 256 MiB             | The most bytes all resources may have together, counting each use.                                                                                                                               |
+| `strict`       | `false`             | Reject if a resource cannot be inlined, instead of leaving a link.                                                                                                                               |
+| `timeout`      | `30_000`            | The milliseconds a resource may take.                                                                                                                                                            |
+| `signal`       |                     | An `AbortSignal`. When it aborts, inline stops loading and rejects. To end a stream that waits for input, give it to `pipeThrough` too.                                                          |
+| `dispatcher`   | undici's global one | An [undici](https://undici.nodejs.org) dispatcher, for example a `ProxyAgent`.                                                                                                                   |
 
 ## What happens to what
 
@@ -63,9 +69,73 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - A resource that does not match its `integrity` attribute is not inlined.
 
-## Good to know
+## Files from elsewhere
 
-Inlining a page requests every address the page names, from the machine inline runs on. A page from a `file:` address may use any file the process can read; other pages may not use files. Do not inline pages you do not trust on a server that can reach things they should not.
+`load` can answer with a [`Response`](https://developer.mozilla.org/en-US/docs/Web/API/Response), for example to read the files of a site that is not online yet:
+
+```js
+import { readFile } from "node:fs/promises";
+
+const { html } = await inline("https://example.com/", {
+    async load({ origin, pathname }) {
+        if (origin !== "https://example.com") return undefined;
+        const name = pathname.endsWith("/")
+            ? `${pathname}index.html`
+            : pathname;
+        return new Response(await readFile(`dist${name}`));
+    },
+});
+```
+
+## Pages you do not trust
+
+Inlining a page requests every address the page names, from the machine inline runs on, and puts the answers into the result. If others choose the page, they can use this to read from servers that only your machine can reach. This is what inline does about it, and what it leaves to you:
+
+- A page from the web may not use `file:` addresses. A page that is a file may use any file the process can read. `files` changes both.
+- `allow` checks each address, and each redirect that inline follows. It sees names, not the machines they lead to. A `load` or a `dispatcher` that follows redirects itself has to check them itself.
+- inline does not know which machines are internal. A `dispatcher` can refuse them once a connection is made and before a request is sent, whatever name led there:
+
+```js
+import { BlockList, isIPv6 } from "node:net";
+
+import { inline } from "inline";
+import { Agent, buildConnector } from "undici";
+
+const internal = new BlockList();
+internal.addSubnet("10.0.0.0", 8);
+internal.addSubnet("127.0.0.0", 8);
+internal.addSubnet("169.254.0.0", 16);
+internal.addSubnet("172.16.0.0", 12);
+internal.addSubnet("192.168.0.0", 16);
+internal.addAddress("::1", "ipv6");
+internal.addSubnet("fc00::", 7, "ipv6");
+internal.addSubnet("fe80::", 10, "ipv6");
+// Add what else your machine can reach.
+
+const connect = buildConnector({});
+const dispatcher = new Agent({
+    connect(options, callback) {
+        connect(options, (error, socket) => {
+            const address = socket?.remoteAddress ?? "";
+            if (error) {
+                callback(error, null);
+            } else if (
+                internal.check(address, isIPv6(address) ? "ipv6" : "ipv4")
+            ) {
+                socket.destroy();
+                callback(new Error(`${address} is internal`), null);
+            } else {
+                callback(null, socket);
+            }
+        });
+    },
+});
+
+const { html } = await inline("https://example.com/", { dispatcher });
+```
+
+- Scripts of the page end up in the result. Show it on an origin of its own, or leave `"script"` out of `kinds` and remove the scripts the page has.
+- `maxSize`, `maxTotalSize`, `timeout` and `signal` limit the work.
 
 ---
 

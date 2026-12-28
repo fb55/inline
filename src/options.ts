@@ -6,6 +6,13 @@ import type { Dispatcher } from "undici";
 export type ResourceKind = "image" | "script" | "style";
 
 /**
+ * What inline wants to load an address for.
+ */
+export interface ResourceUse {
+    kind: ResourceKind | "page";
+}
+
+/**
  * A resource that is not in the result, because it could not be loaded.
  */
 export interface LoadFailure {
@@ -29,6 +36,34 @@ export interface InlineOptions {
     timeout?: number;
     /** Stops loading, and rejects with the signal's reason. */
     signal?: AbortSignal;
+    /**
+     * Decides about the address of each resource, and about each redirect that
+     * inline follows, before the request. An address that is not allowed
+     * counts as a failure.
+     */
+    allow?: (address: URL, use: ResourceUse) => Promise<boolean> | boolean;
+    /**
+     * Whether what the page uses may be at `file:` addresses. By default, only
+     * if the page itself is a file.
+     */
+    files?: boolean;
+    /**
+     * Answers instead of a request or a file. Return `undefined` to let inline
+     * load the address. Not asked about `file:` addresses the page may not use.
+     */
+    load?: (
+        address: URL,
+        use: ResourceUse & { signal: AbortSignal },
+    ) => Promise<Response | undefined> | Response | undefined;
+    /** The most bytes a resource may have. 100 MiB by default. */
+    maxSize?: number;
+    /**
+     * The most bytes all resources may have together, counting each use.
+     * 256 MiB by default. What does not fit counts as a failure.
+     */
+    maxTotalSize?: number;
+    /** Reject if a resource cannot be inlined, instead of leaving a link. */
+    strict?: boolean;
     /** What undici sends requests with. Its global dispatcher by default. */
     dispatcher?: Dispatcher;
 }
