@@ -37,20 +37,6 @@ function checkScript({ essence }: Resource): void {
 }
 
 /**
- * Tell if a tag loads a classic script.
- *
- * @param tag - The tag.
- * @returns Whether current browsers would load and run it.
- */
-function isClassicScript(tag: Tag): boolean {
-    const type = tag.get("type")?.trim().toLowerCase();
-    return (
-        (type === undefined || type === "" || isJavaScript(type)) &&
-        tag.get("nomodule") === undefined
-    );
-}
-
-/**
  * Keep the address in `document.currentScript.src`, which scripts use to find
  * their files. Bundles of webpack stop without it.
  *
@@ -72,12 +58,10 @@ function keepAddress(code: string, link: string): string {
  *
  * @param tag - The start tag.
  * @param page - The page.
- * @returns How to write the element, or `undefined` to leave it.
+ * @param address - The address of the script.
+ * @returns How to write the element.
  */
-export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
-    const address = page.resolve(tag.get("src"), "script");
-    if (!address || !isClassicScript(tag)) return undefined;
-
+function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
     const loading = page.loader.load(address, "script", (resource) => {
         checkScript(resource);
         checkIntegrity(resource, tag.get("integrity"));
@@ -93,7 +77,8 @@ export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
                 script.charset ?? tag.get("charset"),
                 page.encoding,
             );
-            const code = keepAddress(source, page.link(address));
+            const move = page.modules.move(source, script.address, false);
+            const code = keepAddress(move?.() ?? source, page.link(address));
             // `defer` and `async` only work with an address, and scripts can
             // read the text of their own element.
             const needsAddress =
@@ -110,4 +95,89 @@ export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
             );
         },
     });
+}
+
+/**
+ * Inline a module, with all it imports.
+ *
+ * @param tag - The start tag.
+ * @param page - The page.
+ * @param address - The address of the module.
+ * @returns How to write the element.
+ */
+function inlineModule(tag: Tag, page: Page, address: URL): ContentRule {
+    const print = page.modules.loadEntry(address, tag.get("integrity"));
+    return (text) => ({
+        ready: Promise.all([page.modules.wait(), tag.wait()]),
+        render() {
+            const code = print();
+            return code === undefined
+                ? tag.print() + text
+                : tag.print({ ...LOADING_ATTRIBUTES, src: undefined }) + code;
+        },
+    });
+}
+
+/**
+ * Inline what a script in the page imports.
+ *
+ * @param tag - The start tag.
+ * @param page - The page.
+ * @returns How to write the element.
+ */
+function moveScript(tag: Tag, page: Page): ContentRule {
+    const loads = page.inlines("script");
+    return (text) => {
+        const print = page.modules.move(text, page.base, loads);
+        return (
+            print && {
+                ready: Promise.all([page.modules.wait(), tag.wait()]),
+                render: () => tag.print() + print(),
+            }
+        );
+    };
+}
+
+/**
+ * Add an import map to that of the result.
+ *
+ * @param page - The page.
+ * @returns How to write the element: removed, unless it is wrong.
+ */
+function moveImportMap(page: Page): ContentRule {
+    return (text) => {
+        try {
+            page.modules.addMap(text);
+            return null;
+        } catch {
+            return undefined;
+        }
+    };
+}
+
+/**
+ * Inline a script and what it imports.
+ *
+ * @param tag - The start tag.
+ * @param page - The page.
+ * @returns How to write the element, or `undefined` to leave it.
+ */
+export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
+    const type = (tag.get("type") ?? "").toLowerCase();
+    const isModule = type === "module";
+    const isClassic = type.trim() === "" || isJavaScript(type.trim());
+    // Current browsers skip `nomodule`.
+    if (isClassic && tag.get("nomodule") !== undefined) return undefined;
+    if (!isClassic && !isModule && type !== "importmap") return undefined;
+
+    page.modules.nonce ??= tag.get("nonce");
+    if (tag.get("src") !== undefined) {
+        const address = page.resolve(tag.get("src"), "script");
+        if (!address || type === "importmap") return undefined;
+        return isModule
+            ? inlineModule(tag, page, address)
+            : inlineClassic(tag, page, address);
+    }
+    if (!page.inlines("script") && !page.movesLinks) return undefined;
+    return type === "importmap" ? moveImportMap(page) : moveScript(tag, page);
 }

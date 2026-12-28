@@ -43,7 +43,7 @@ const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
 
-`failures` is a property of the stream. If the page has a content security policy in a `<meta>`, everything after it waits for the end of the page.
+`failures` is a property of the stream. If the page has modules, everything after the first one waits for the end of the page, because the import map has to come before it. After a content security policy in a `<meta>`, it does too.
 
 ### Options
 
@@ -67,6 +67,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 ## What happens to what
 
 - **Scripts** become the text of their element. With `defer` or `async`, which have no effect on text, the script becomes a `data:` address instead, so it still runs at the same time. Text that contains `</script` does so too. `document.currentScript.src` stays the address the script came from.
+- **Modules** go into one import map before the first script that imports something, each as a `data:` address, with everything they import by a written-out address. They run once each, in the same order, and `import.meta.url` stays the address they came from. The address of an `import()` that is put together while the script runs stays as it is; a relative one can fail inside an inlined module.
 - **Stylesheets** become `<style>` elements and keep their `media`. Alternate and disabled stylesheets stay `<link>` elements with a `data:` address.
 - **`@import`** gets the stylesheet as a `data:` address. Its `layer`, `supports` and media list stay as they are.
 - **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet. If a font comes in several formats, only those up to the first that every current browser reads are inlined.

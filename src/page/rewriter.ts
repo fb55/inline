@@ -34,6 +34,7 @@ export class PageRewriter {
     /** Where the page gets its `<meta charset>`, unless it has one. */
     readonly #charset = new Place();
     #charsetPosition: number | undefined;
+    #hasImportMap = false;
 
     /**
      * @param page - The page.
@@ -173,8 +174,33 @@ export class PageRewriter {
         if (!rule) return;
         this.#contentRule = undefined;
         const piece = rule(this.#text);
+        this.#addImportMap();
         if (piece === undefined) return;
-        this.#replace(this.#offset, this.#parser.startIndex, piece);
+        if (piece === null) {
+            this.#skipUntil(this.#parser.endIndex + 1);
+        } else {
+            this.#replace(this.#offset, this.#parser.startIndex, piece);
+        }
+    }
+
+    /**
+     * Add the import map before the first script that needs it. What goes in
+     * is known at the end of the page.
+     */
+    #addImportMap(): void {
+        const { modules } = this.#page;
+        if (this.#hasImportMap || !modules.isUsed) return;
+        this.#hasImportMap = true;
+        this.#declareCharset();
+        this.output.add({
+            ready: this.#waitForModules(),
+            render: () => modules.print(),
+        });
+    }
+
+    async #waitForModules(): Promise<void> {
+        await this.#page.end;
+        await this.#page.modules.wait();
     }
 
     /**

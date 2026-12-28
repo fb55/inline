@@ -27,7 +27,7 @@ const PRELOADED: ReadonlyMap<string | undefined, ResourceKind> = new Map([
 ]);
 
 /** The words of a `rel` that ask for something early. */
-const PRELOADS = new Set(["", "preload"]);
+const PRELOADS = new Set(["", "modulepreload", "preload"]);
 
 /**
  * Drop a preload of something that the page has inside. What else the element
@@ -54,6 +54,9 @@ function dropPreload(tag: Tag, page: Page): Piece | undefined {
 function inlineLink(tag: Tag, page: Page): Piece | undefined {
     const { relations } = tag;
     if (relations.includes("stylesheet")) return inlineStylesheet(tag, page);
+    if (relations.includes("modulepreload") && page.inlines("script")) {
+        return dropPreload(tag, page);
+    }
     const kind = PRELOADED.get(tag.get("as")?.toLowerCase());
     if (relations.includes("preload") && kind && page.inlines(kind)) {
         if (tag.get("onload") === undefined) return dropPreload(tag, page);

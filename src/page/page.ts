@@ -6,6 +6,7 @@ import { printMediaType } from "../encode/media-type.js";
 import type { Loader } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
 import type { InlineOptions, ResourceKind } from "../options.js";
+import { Modules } from "../script/modules.js";
 import type { Piece } from "./output.js";
 import type { PendingValue, Tag } from "./tag.js";
 
@@ -37,6 +38,7 @@ export class Page {
     encoding = "utf-8";
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
+    readonly modules: Modules = new Modules(this);
     /** Whether links get full addresses, because the page is moved. */
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
@@ -197,8 +199,11 @@ export class Page {
     }
 }
 
-/** Writes an element's start tag and its text, or leaves them. */
-export type ContentRule = (text: string) => Piece | undefined;
+/**
+ * Writes an element's start tag and its text, or leaves them. `null` removes
+ * the element.
+ */
+export type ContentRule = (text: string) => Piece | null | undefined;
 
 /**
  * Looks at a start tag, and sets new values for its attributes. To write more

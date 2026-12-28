@@ -122,11 +122,11 @@ describe("inline", () => {
         );
     });
 
-    it("leaves scripts that need more than their text", async () => {
+    it("leaves scripts that browsers skip", async () => {
         expect.hasAssertions();
 
         const html =
-            "<script type=module src=script.js></script><script nomodule src=script.js></script><script type=text/template src=script.js></script>";
+            "<script nomodule src=script.js></script><script type=text/template src=script.js></script>";
         const result = await run(html);
 
         expect(result.html).toBe(html);
@@ -137,7 +137,7 @@ describe("inline", () => {
         expect.hasAssertions();
 
         const html =
-            '<link rel=preload as=font href=x.woff2><link rel=preload as=fetch href=x.json><link rel="preload icon" as=image href=image.png><link rel="preload next" as=image href=x>';
+            '<link rel=modulepreload href=x.js><link rel=preload as=font href=x.woff2><link rel=preload as=fetch href=x.json><link rel="preload icon" as=image href=image.png><link rel="preload next" as=image href=x>';
 
         await expect(run(html, {}, { kinds: [] })).resolves.toMatchObject({
             html,
