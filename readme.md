@@ -15,7 +15,7 @@ const { html, failures } = await inline("https://example.com/");
 await writeFile("example.html", html);
 ```
 
-`inline` changes only the tags that load something. The rest of the page is copied as it is, so the result parses to the same document. It needs Node.js 22.19 or later, and no browser.
+What is inside works without a network. Frames, audio and video (unless you ask for them), what scripts load while they run, and what `failures` lists still need one. `inline` changes only the tags that load or link to something, and copies the rest of the page as it is. It needs Node.js 22.19 or later, and no browser.
 
 ## Command
 
@@ -88,6 +88,14 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - A **content security policy** in a `<meta>` goes if something is inlined, as it allows the places that the page loaded from, not the page itself. If you need one, send it with the result.
 - **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. In a page that is a file, links stay relative; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
+
+## What it leaves out
+
+- inline does not run the scripts of a page. It follows the imports of modules, but whatever else scripts load while they run stays on the web: data, chunks of classic bundles, images in attributes such as `data-src`. To save such a page as it looks after its scripts ran, use a tool with a browser, for example [SingleFile](https://github.com/gildas-lormeau/single-file-cli).
+- Pages in an `<iframe>` or `<object>` stay links, and links in a `srcdoc` stay as they are.
+- Icons that `<use>` takes from another SVG file stay links. Browsers don't accept `data:` addresses there.
+- An image that the page uses several times is in the result several times.
+- It does not minify anything, and it reads HTML, not XHTML.
 
 ## Files from elsewhere
 
