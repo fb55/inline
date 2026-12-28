@@ -3,7 +3,7 @@ import type { Dispatcher } from "undici";
 /**
  * What a page uses a resource for.
  */
-export type ResourceKind = "image" | "script" | "style";
+export type ResourceKind = "font" | "image" | "script" | "style";
 
 /**
  * What inline wants to load an address for.

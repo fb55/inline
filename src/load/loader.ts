@@ -14,6 +14,7 @@ const TOO_LARGE = "The result would be too large";
 
 /** What browsers send for each kind, so that servers choose the same file. */
 const accepted = {
+    font: "*/*",
     image: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
     page: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
     script: "*/*",
@@ -29,8 +30,10 @@ export interface Loading {
     /**
      * Take the resource, once it is ready. If there is none, that goes on the
      * list of failures. Called in the order of the page.
+     *
+     * @param size - The bytes it takes, if they are not those of its body.
      */
-    take: () => Resource | undefined;
+    take: (size?: number) => Resource | undefined;
 }
 
 /**
@@ -132,8 +135,29 @@ export class Loader {
 
         return {
             ready: settle(resource),
-            take: () => this.#take(cleanAddress(url).href, kind, result),
+            take: (size) => this.#take({ address: url, kind }, result, size),
         };
+    }
+
+    /**
+     * Note that the page does not get a resource, or reject in strict mode.
+     *
+     * @param address - The address.
+     * @param kind - What the page uses it for.
+     * @param error - The reason.
+     */
+    fail(address: URL, kind: ResourceKind, error: Error): void {
+        const { href } = cleanAddress(address);
+        if (this.#options.strict === true) {
+            this.#options.signal?.throwIfAborted();
+            throw new Error(`Cannot inline ${href}: ${error.message}`, {
+                cause: error,
+            });
+        }
+        const key = `${kind} ${href} ${error.message}`;
+        if (this.#failed.has(key)) return;
+        this.#failed.add(key);
+        this.failures.push({ address: href, error, kind });
     }
 
     /** Stop everything that is still loading. */
@@ -144,42 +168,28 @@ export class Loader {
     /**
      * Use a resource once more, if there is one and it fits.
      *
-     * @param address - The address.
-     * @param kind - What the page uses it for.
+     * @param use - The address, and what the page uses it for.
      * @param result - The resource, or why there is none.
+     * @param size - The bytes it takes, if they are not those of its body.
      * @returns The resource, or `undefined` after noting a failure.
      */
     #take(
-        address: string,
-        kind: ResourceKind,
+        { address, kind }: { address: URL; kind: ResourceKind },
         result: Resource | Error,
+        size?: number,
     ): Resource | undefined {
         if (result instanceof Error) {
-            this.#fail(address, kind, result);
-        } else if (
-            this.#used + result.body.length > this.#maxTotalSize ||
-            this.#uses >= MAX_USES
-        ) {
-            this.#fail(address, kind, new RangeError(TOO_LARGE));
-        } else {
-            this.#used += result.body.length;
-            this.#uses++;
-            return result;
+            this.fail(address, kind, result);
+            return undefined;
         }
-        return undefined;
-    }
-
-    #fail(address: string, kind: ResourceKind, error: Error): void {
-        if (this.#options.strict === true) {
-            this.#options.signal?.throwIfAborted();
-            throw new Error(`Cannot inline ${address}: ${error.message}`, {
-                cause: error,
-            });
+        const used = this.#used + (size ?? result.body.length);
+        if (used > this.#maxTotalSize || this.#uses >= MAX_USES) {
+            this.fail(address, kind, new RangeError(TOO_LARGE));
+            return undefined;
         }
-        const key = `${kind} ${address}`;
-        if (this.#failed.has(key)) return;
-        this.#failed.add(key);
-        this.failures.push({ address, error, kind });
+        this.#used = used;
+        this.#uses++;
+        return result;
     }
 
     /**

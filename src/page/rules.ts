@@ -1,21 +1,7 @@
-import { toDataUrl } from "../encode/data-url.js";
-import { printMediaType } from "../encode/media-type.js";
-import type { Resource } from "../load/resource.js";
 import type { Page, Rule } from "./page.js";
 import { inlineScript } from "./script.js";
-import { inlineStylesheet } from "./stylesheet.js";
+import { inlineStylesheet, rewriteStyle } from "./style.js";
 import type { Tag } from "./tag.js";
-
-/**
- * Check that a response can be an image.
- *
- * @param image - The response.
- */
-function checkImage({ essence }: Resource): void {
-    if (essence === "text/html") {
-        throw new TypeError(`The type of the image is ${essence}`);
-    }
-}
 
 /**
  * Inline an image.
@@ -25,15 +11,7 @@ function checkImage({ essence }: Resource): void {
  */
 function inlineImage(tag: Tag, page: Page): undefined {
     const address = page.resolve(tag.get("src"), "image");
-    if (!address) return;
-    const loading = page.loader.load(address, "image", checkImage);
-    tag.set("src", {
-        ready: loading.ready,
-        render() {
-            const image = loading.take();
-            return image && toDataUrl(printMediaType(image), image.body);
-        },
-    });
+    if (address) tag.set("src", page.loadAsUrl(address, "image"));
 }
 
 /**
@@ -96,5 +74,11 @@ export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["link", inlineStylesheet],
     ["meta", changeCharset],
     ["script", inlineScript],
+    ["style", rewriteStyle],
     ["template", startTemplate],
+]);
+
+/** The same for elements in SVG images and formulas. */
+export const foreignRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
+    ["style", rewriteStyle],
 ]);

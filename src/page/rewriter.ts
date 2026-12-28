@@ -1,13 +1,26 @@
 import { Parser } from "htmlparser2";
 
+import { MAY_REFER } from "../css/tokens.js";
 import { Output, type Piece } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
 import { Place } from "./place.js";
-import { declaresCharset, rules } from "./rules.js";
+import { declaresCharset, foreignRules, rules } from "./rules.js";
+import { rewriteStyleAttribute } from "./style.js";
 import { type Attribute, Tag } from "./tag.js";
 
 /** Browsers look for the encoding this far. */
 const CHARSET_DISTANCE = 1024;
+
+/**
+ * Write a tag that a rule changed.
+ *
+ * @param tag - The tag.
+ * @returns The tag, or `undefined` if it stays as it is.
+ */
+function printChanges(tag: Tag): Piece | undefined {
+    if (!tag.isChanged) return undefined;
+    return { ready: tag.wait(), render: () => tag.print() };
+}
 
 /**
  * Finds the elements that load something and writes them anew. Everything else
@@ -25,8 +38,8 @@ export class PageRewriter {
     #nameEnd = 0;
     #attributesEnd = 0;
     readonly #attributes = new Map<string, Attribute>();
-    /** How to write the open element, if that takes its text too. */
-    #contentRule: ContentRule | undefined;
+    /** The open element, if writing it takes its text too. */
+    #element: { rule: ContentRule; tag: Tag; tagEnd: number } | undefined;
     #text = "";
     /** Where the page gets its `<meta charset>`, unless it has one. */
     readonly #charset = new Place();
@@ -77,7 +90,7 @@ export class PageRewriter {
     write(chunk: string): void {
         this.#source += chunk;
         this.#parser.write(chunk);
-        if (!this.#contentRule) this.#copyUntil(this.#settled);
+        if (!this.#element) this.#copyUntil(this.#settled);
     }
 
     /** Read what is left. */
@@ -126,33 +139,34 @@ export class PageRewriter {
         if (name !== "html") {
             this.#reserveCharset(name === "head" ? end : startIndex);
         }
-        const rule = rules.get(name);
-        if (!rule || this.#parser.isInForeignContext()) return;
-
-        const tag = new Tag(
-            this.#slice(startIndex + 1, this.#nameEnd),
-            new Map(this.#attributes),
-            this.#slice(this.#attributesEnd, end),
+        const isForeign = this.#parser.isInForeignContext();
+        const rule = (isForeign ? foreignRules : rules).get(name);
+        const hasStyle = MAY_REFER.test(
+            this.#attributes.get("style")?.value ?? "",
         );
+        if (!rule && !hasStyle) return;
+
+        const tag = new Tag({
+            attributes: new Map(this.#attributes),
+            isForeign,
+            name: this.#slice(startIndex + 1, this.#nameEnd),
+            tail: this.#slice(this.#attributesEnd, end),
+        });
+        if (hasStyle) rewriteStyleAttribute(tag, this.#page);
         if (declaresCharset(tag)) this.#charset.fill("");
-        const result = rule(tag, this.#page);
+        const result = rule?.(tag, this.#page);
         if (typeof result === "function") {
             this.#copyUntil(startIndex);
-            this.#contentRule = result;
+            this.#element = { rule: result, tag, tagEnd: end };
             this.#text = "";
-        } else if (result !== undefined) {
-            this.#replace(startIndex, end, result);
-        } else if (tag.isChanged) {
-            this.#replace(startIndex, end, {
-                ready: tag.wait(),
-                render: () => tag.print(),
-            });
+        } else {
+            this.#replace(startIndex, end, result ?? printChanges(tag));
         }
     }
 
     #readText(text: string): void {
         this.#settle();
-        if (this.#contentRule) {
+        if (this.#element) {
             this.#text += text;
         } else if (/[^\t\n\f\r ]/u.test(text)) {
             this.#reserveCharset(this.#parser.startIndex);
@@ -160,10 +174,15 @@ export class PageRewriter {
     }
 
     #closeTag(): void {
-        const rule = this.#contentRule;
-        if (!rule) return;
-        this.#contentRule = undefined;
-        this.#replace(this.#offset, this.#parser.startIndex, rule(this.#text));
+        if (!this.#element) return;
+        const { rule, tag, tagEnd } = this.#element;
+        this.#element = undefined;
+        const piece = rule(this.#text);
+        this.#replace(
+            this.#offset,
+            piece === undefined ? tagEnd : this.#parser.startIndex,
+            piece ?? printChanges(tag),
+        );
     }
 
     /**
@@ -187,7 +206,8 @@ export class PageRewriter {
         this.#charset.fill('<meta charset="utf-8">');
     }
 
-    #replace(start: number, end: number, piece: Piece): void {
+    #replace(start: number, end: number, piece: Piece | undefined): void {
+        if (piece === undefined) return;
         this.#copyUntil(start);
         this.#declareCharset();
         this.output.add(piece);
