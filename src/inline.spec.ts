@@ -133,6 +133,46 @@ describe("inline", () => {
         expect(result.requests).toStrictEqual([]);
     });
 
+    it("drops preloads of what is inlined", async () => {
+        expect.hasAssertions();
+
+        const html =
+            '<link rel=preload as=font href=x.woff2><link rel=preload as=fetch href=x.json><link rel="preload icon" as=image href=image.png><link rel="preload next" as=image href=x>';
+
+        await expect(run(html, {}, { kinds: [] })).resolves.toMatchObject({
+            html,
+        });
+        await expect(run(html)).resolves.toMatchObject({
+            html: '<link rel=preload as=fetch href=x.json><link rel="icon" as=image href="data:image/png,PNG"><link rel="next" as=image href=x>',
+        });
+        await expect(
+            run(
+                "<link rel=preload as=style href=style.css onload=\"this.rel='stylesheet'\">",
+            ),
+        ).resolves.toMatchObject({
+            html: '<link rel=preload as=style href="data:text/css,p { color: red; }" onload="this.rel=\'stylesheet\'">',
+        });
+    });
+
+    it("drops a content security policy if something is inlined", async () => {
+        expect.hasAssertions();
+
+        const policy =
+            "<meta http-equiv=Content-Security-Policy content=\"default-src 'self'\">";
+        const results = await Promise.all(
+            ["image.png", "missing.png", ""].map(async (name) => {
+                const { html } = await run(`${policy}<img src="${name}">`);
+                return html;
+            }),
+        );
+
+        expect(results).toStrictEqual([
+            '<img src="data:image/png,PNG">',
+            `${policy}<img src="missing.png">`,
+            `${policy}<img src="">`,
+        ]);
+    });
+
     it("keeps stylesheets a <style> cannot replace as links", async () => {
         expect.hasAssertions();
 

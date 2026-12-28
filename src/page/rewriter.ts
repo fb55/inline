@@ -85,6 +85,7 @@ export class PageRewriter {
     end(): void {
         this.#parser.end();
         this.#copyUntil(this.#offset + this.#source.length);
+        this.#page.finish();
         if (this.#charsetPosition !== undefined) this.#declareCharset();
     }
 

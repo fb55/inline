@@ -43,6 +43,10 @@ export class Page {
     readonly keepsAllSizes: boolean;
     /** The open `<picture>`, and whether every browser has found its image. */
     picture: { isDecided: boolean } | undefined;
+    /** Settles at the end of the page. */
+    readonly end: Promise<undefined>;
+    /** Say that the page ends. */
+    readonly finish: () => void;
     readonly #address: URL;
     /** The address as a link to it has it. */
     readonly #ownLink: string;
@@ -64,6 +68,11 @@ export class Page {
             srcset,
         }: Pick<InlineOptions, "absoluteLinks" | "kinds" | "srcset">,
     ) {
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        this.end = promise;
+        this.finish = (): void => {
+            resolve(undefined);
+        };
         this.#address = address;
         this.loader = loader;
         this.#kinds = new Set(kinds);
