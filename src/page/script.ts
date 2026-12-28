@@ -1,0 +1,113 @@
+import { textToDataUrl } from "../encode/data-url.js";
+import { decodeText } from "../encode/decode.js";
+import { isJavaScript } from "../encode/media-type.js";
+import { checkIntegrity } from "../load/integrity.js";
+import type { Resource } from "../load/resource.js";
+import type { ContentRule, Page } from "./page.js";
+import type { Tag } from "./tag.js";
+
+/** Text that would end the element early, or that HTML would change. */
+// oxlint-disable-next-line no-control-regex, require-unicode-regexp -- HTML replaces U+0000. With `u`, `i` would also match `ſcript`.
+const NOT_AS_TEXT = /<\/script|<!--|\u0000/i;
+
+/** What comes before the first statement, with `"use strict"`. */
+const START =
+    /^(?:\s|\/\*[^]*?\*\/|\/\/.*)*(?:(?:"use strict"|'use strict')(?=\s*(?:;|[\n\r]|$)))?/u;
+
+/** Attributes that say how to load a script. */
+const LOADING_ATTRIBUTES = {
+    charset: undefined,
+    crossorigin: undefined,
+    fetchpriority: undefined,
+    integrity: undefined,
+    referrerpolicy: undefined,
+};
+
+/**
+ * Check that a response can be a script.
+ *
+ * @param script - The response.
+ */
+function checkScript({ essence }: Resource): void {
+    // Browsers run any text. A page here is an error page.
+    if (/^(?:audio|image|video)\/|^text\/(?:csv|html)$/u.test(essence)) {
+        throw new TypeError(`The type of the script is ${essence}`);
+    }
+}
+
+/**
+ * Tell if a tag loads a classic script.
+ *
+ * @param tag - The tag.
+ * @returns Whether current browsers would load and run it.
+ */
+function isClassicScript(tag: Tag): boolean {
+    const type = tag.get("type")?.trim().toLowerCase();
+    return (
+        (type === undefined || type === "" || isJavaScript(type)) &&
+        tag.get("nomodule") === undefined
+    );
+}
+
+/**
+ * Keep the address in `document.currentScript.src`, which scripts use to find
+ * their files. Bundles of webpack stop without it.
+ *
+ * @param code - The script.
+ * @param address - Its address, as the element has it.
+ * @returns The script.
+ */
+function keepAddress(code: string, address: URL): string {
+    if (!/\bcurrentScript\b/u.test(code)) return code;
+    const value = JSON.stringify(address.href);
+    return code.replace(
+        START,
+        (start) =>
+            `${start};document.currentScript&&Object.defineProperty(document.currentScript,"src",{value:${value}});`,
+    );
+}
+
+/**
+ * Inline a classic script.
+ *
+ * @param tag - The start tag.
+ * @param page - The page.
+ * @returns How to write the element, or `undefined` to leave it.
+ */
+export function inlineScript(tag: Tag, page: Page): ContentRule | undefined {
+    const address = page.resolve(tag.get("src"), "script");
+    if (!address || !isClassicScript(tag)) return undefined;
+
+    const loading = page.loader.load(address, "script", (resource) => {
+        checkScript(resource);
+        checkIntegrity(resource, tag.get("integrity"));
+    });
+
+    return (text) => ({
+        ready: Promise.all([loading.ready, tag.wait()]),
+        render() {
+            const script = loading.take();
+            if (!script) return tag.print() + text;
+            const source = decodeText(
+                script.body,
+                script.charset ?? tag.get("charset"),
+                page.encoding,
+            );
+            const code = keepAddress(source, address);
+            // `defer` and `async` only work with an address, and scripts can
+            // read the text of their own element.
+            const needsAddress =
+                tag.get("defer") !== undefined ||
+                tag.get("async") !== undefined ||
+                text.trim() !== "" ||
+                NOT_AS_TEXT.test(code);
+            const src = needsAddress
+                ? textToDataUrl("text/javascript", code)
+                : undefined;
+            return (
+                tag.print({ ...LOADING_ATTRIBUTES, src }) +
+                (needsAddress ? text : code)
+            );
+        },
+    });
+}

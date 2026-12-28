@@ -1,10 +1,10 @@
 {
     "compilerOptions": {
         /* Basic Options */
-        "target": "ES2022",
+        "target": "ES2024",
         "module": "nodenext",
         "moduleResolution": "nodenext",
-        "lib": ["ES2022"],
+        "lib": ["ES2024"],
         "declaration": true,
         "noEmit": true,
         "types": ["node"],
