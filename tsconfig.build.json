@@ -8,5 +8,5 @@
         "skipLibCheck": false
     },
     "include": ["src"],
-    "exclude": ["**/*.spec.ts"]
+    "exclude": ["**/*.spec.ts", "src/test"]
 }
