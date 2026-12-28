@@ -17,6 +17,15 @@ await writeFile("example.html", html);
 
 `inline` changes only the tags that load something. The rest of the page is copied as it is, so the result parses to the same document. It needs Node.js 22.19 or later, and no browser.
 
+## Command
+
+```sh
+npm install --global inline
+inline https://example.com/ -o example.html
+```
+
+It takes an address or the path of a file, and writes to the standard output without `-o`. What could not be loaded is listed on the standard error; with `--strict`, that is an error. Content security policies that were removed are listed there too; `--keep-policies` keeps them. If you save a page from a file in another directory, `--absolute-links` keeps its links to the files next to it. `inline --help` lists the other options. A page that is a file can bring in every file you can read, so only pass files you trust.
+
 ## API
 
 ### `inline(address, options?)`
