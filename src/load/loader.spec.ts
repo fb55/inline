@@ -192,6 +192,7 @@ describe("loading", () => {
                 "image ftp://a/: inline cannot load ftp: addresses",
             ],
             html: '<style>a{}</style><img src="data:image/png,PNG"><img src="data:image/svg+xml,<svg/>"><img src=gone.png><img src=ftp://a/>',
+            removedPolicies: [],
             requests: ["image.png"],
         });
     });

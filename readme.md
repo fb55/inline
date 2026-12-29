@@ -25,6 +25,7 @@ Loads a page, by its `http:`, `https:` or `file:` address, and returns a promise
 
 - `html`: the page. Write it as UTF-8; a `<meta charset>` that says something else is changed.
 - `failures`: what could not be loaded, each with its `address`, `kind` and `error`. These resources are still links in the page.
+- `removedPolicies`: the text of each content security policy that was removed.
 
 If you have the page already, pass it as `html`. The address is then only what relative addresses resolve against:
 
@@ -43,7 +44,7 @@ const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
 
-`failures` is a property of the stream. If the page has a content security policy in a `<meta>`, everything after it waits for the end of the page.
+`failures` and `removedPolicies` are properties of the stream. If the page has a content security policy in a `<meta>`, everything after it waits for the end of the page, unless you set `keepPolicies`.
 
 ### Options
 
@@ -54,6 +55,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 | `kinds`         | all but `"media"`                     | What to inline: `"font"`, `"image"`, `"media"` (audio, video and `<track>`), `"script"`, `"style"`.                                                                                              |
 | `srcset`        | `"largest"`                           | Which images of a `srcset` to inline: `"largest"` for the one with the largest width or density, or `"all"`.                                                                                     |
 | `absoluteLinks` | `true`, but `false` for `file:` pages | Whether links that stay in the page become full addresses.                                                                                                                                       |
+| `keepPolicies`  | `false`                               | Whether each content security policy in a `<meta>` stays, also if it blocks what is inlined.                                                                                                     |
 | `allow`         | everything                            | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
 | `files`         | for `file:` pages                     | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
 | `load`          |                                       | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
@@ -75,7 +77,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
 - **Preloads** of what is inlined go, unless they have an `onload` or `onerror`, which may do more. Those stay and get their file, except with an `imagesrcset`, which stays links.
-- A **content security policy** in a `<meta>` goes if something is inlined or a style of the page changes, as it allows the places that the page loaded from, not the page itself. If you need one, send it with the result.
+- A **content security policy** in a `<meta>` goes if something is inlined or a style of the page changes, as it allows the places that the page loaded from, not the page itself. `removedPolicies` lists it, so that you can send one that fits the result. With `keepPolicies`, it stays; this suits one that only limits connections, for example.
 - **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. The text of a frame, in `srcdoc`, gets one of its own. Forms without an address send their data to that of the page. In a page that is a file, links stay relative, except to another drive and in a stylesheet that becomes a `data:` address; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
 

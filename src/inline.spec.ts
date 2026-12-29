@@ -34,6 +34,7 @@ describe("inline", () => {
 <head><meta charset="utf-8"><style media='print'>p { color: red; }</style>
 <script id="s">alert(1);</script></head>
 <body><IMG alt='"' src="data:image/png,PNG" class=a><p>Rest`,
+            removedPolicies: [],
         });
     });
 
@@ -46,6 +47,7 @@ describe("inline", () => {
         await expect(run(html)).resolves.toStrictEqual({
             failures: [],
             html,
+            removedPolicies: [],
             requests: [],
         });
     });
@@ -277,6 +279,7 @@ describe("inline", () => {
         ).resolves.toStrictEqual({
             failures: [],
             html: '<meta charset="utf-8"><img src="data:image/svg+xml,<svg/>">',
+            removedPolicies: [],
         });
     });
 

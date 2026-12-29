@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { describe, expect, it } from "vitest";
 
 import { InlineStream } from "../index.js";
@@ -121,6 +123,57 @@ describe("tags that only fit the original page", () => {
         expect(html).toBe(page);
     });
 
+    it("lists the policies it removes, or keeps them if asked", async () => {
+        expect.hasAssertions();
+
+        const policies =
+            '<meta http-equiv=Content-Security-Policy content="img-src &quot;"><meta http-equiv=content-security-policy content=b>';
+
+        await expect(
+            run(`${policies}<img src=image.png>`),
+        ).resolves.toMatchObject({
+            html: '<img src="data:image/png,PNG">',
+            removedPolicies: ['img-src "', "b"],
+        });
+        await expect(
+            run(`${policies}<img src=missing.png>`),
+        ).resolves.toMatchObject({ removedPolicies: [] });
+        await expect(
+            run(`${policies}<img src=image.png>`, {}, { keepPolicies: true }),
+        ).resolves.toMatchObject({
+            html: `${policies}<img src="data:image/png,PNG">`,
+            removedPolicies: [],
+        });
+    });
+
+    it("streams what follows a policy that it keeps", async () => {
+        expect.hasAssertions();
+
+        const page =
+            "<meta charset=utf-8><meta http-equiv=content-security-policy content=a><p>";
+        let text = "";
+        let early = "";
+
+        /**
+         * Send the page, and see what is back before it ends.
+         *
+         * @yields The page.
+         */
+        async function* send(): AsyncGenerator<string> {
+            yield page;
+            await setImmediate();
+            early = text;
+        }
+
+        const stream = new InlineStream("https://example.com/", {
+            keepPolicies: true,
+        });
+        const result = ReadableStream.from(send()).pipeThrough(stream);
+        for await (const part of result) text += Buffer.from(part).toString();
+
+        expect(early).toBe(page);
+    });
+
     it("decides about a policy at the end of a stream", async () => {
         expect.hasAssertions();
 
@@ -138,10 +191,13 @@ describe("tags that only fit the original page", () => {
                     ReadableStream.from(page).pipeThrough(stream),
                 );
                 const text = await response.text();
-                return text.includes(policy);
+                return [text.includes(policy), stream.removedPolicies];
             }),
         );
 
-        expect(results).toStrictEqual([true, false]);
+        expect(results).toStrictEqual([
+            [true, []],
+            [false, ["a"]],
+        ]);
     });
 });

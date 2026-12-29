@@ -44,6 +44,11 @@ export interface InlineOptions {
      * that is a file.
      */
     absoluteLinks?: boolean;
+    /**
+     * Whether each content security policy in a `<meta>` stays, also if it
+     * blocks what is inlined. `false` by default.
+     */
+    keepPolicies?: boolean;
     /** The encoding of the page that its `Content-Type` names, if any. */
     charset?: string;
     /** The milliseconds a resource may take. 30,000 by default. */

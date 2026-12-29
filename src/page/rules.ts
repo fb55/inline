@@ -160,7 +160,7 @@ function changeCharset(tag: Tag): undefined {
 /**
  * Drop a content security policy once something is inlined. It allows the
  * places that the page loaded from, not the page itself. It may also name the
- * styles of the page by their hashes.
+ * styles of the page by their hashes. The caller finds it on a list.
  *
  * @param tag - The `<meta>`.
  * @param page - The page.
@@ -175,7 +175,14 @@ function dropPolicy(tag: Tag, page: Page): Piece {
         isStale = page.changesText || (await page.loader.hasResources());
     }
 
-    return { ready: wait(), render: () => (isStale ? "" : tag.print()) };
+    return {
+        ready: wait(),
+        render() {
+            if (!isStale) return tag.print();
+            page.removedPolicies.push(tag.get("content") ?? "");
+            return "";
+        },
+    };
 }
 
 /**
@@ -187,7 +194,9 @@ function dropPolicy(tag: Tag, page: Page): Piece {
  */
 function changeMeta(tag: Tag, page: Page): Piece | undefined {
     const name = tag.get("http-equiv")?.toLowerCase();
-    if (name === "content-security-policy") return dropPolicy(tag, page);
+    if (name === "content-security-policy" && !page.keepsPolicies) {
+        return dropPolicy(tag, page);
+    }
     changeCharset(tag);
     return undefined;
 }

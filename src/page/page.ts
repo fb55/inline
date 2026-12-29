@@ -43,6 +43,10 @@ export class Page {
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
     readonly keepsAllSizes: boolean;
+    /** Keep each content security policy, also if it blocks what is inlined. */
+    readonly keepsPolicies: boolean;
+    /** The text of each content security policy that was removed so far. */
+    readonly removedPolicies: string[] = [];
     /** Whether a style of the page gets another text. */
     changesText = false;
     /** The open `<picture>`, and whether every browser has found its image. */
@@ -68,9 +72,13 @@ export class Page {
         loader: Loader,
         {
             absoluteLinks = address.protocol !== "file:",
+            keepPolicies = false,
             kinds = ["font", "image", "script", "style"],
             srcset,
-        }: Pick<InlineOptions, "absoluteLinks" | "kinds" | "srcset">,
+        }: Pick<
+            InlineOptions,
+            "absoluteLinks" | "keepPolicies" | "kinds" | "srcset"
+        >,
     ) {
         const { promise, resolve } = Promise.withResolvers<undefined>();
         this.end = promise;
@@ -82,6 +90,7 @@ export class Page {
         this.#kinds = new Set(kinds);
         this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";
+        this.keepsPolicies = keepPolicies;
         this.ownLink = this.link(address);
     }
 
