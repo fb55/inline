@@ -91,6 +91,7 @@ export interface InlineElement extends InlineNode {
  * Inlines all images, stylesheets and scripts of a page. Write the page to
  * it, and the callback receives the result.
  */
+// oxlint-disable-next-line unicorn/prefer-event-target -- Changing the base class would break listeners.
 export class Inline extends EventEmitter {
     declare writable: boolean;
 
@@ -118,6 +119,7 @@ export class Inline extends EventEmitter {
         options: InlineOptions | false | null | undefined,
         cb: InlineCallback,
     );
+    // oxlint-disable-next-line max-lines-per-function, max-statements -- It sets up a handler for each kind of resource.
     constructor(
         url: string,
         options: InlineOptions | InlineCallback | false | null | undefined,
@@ -172,14 +174,13 @@ export class Inline extends EventEmitter {
                         }
 
                         elem.children = [
-                            // oxlint-disable-next-line sort-keys -- Exposed to minifyScript.
                             {
-                                type: ElementType.Text,
                                 data: body.toString("utf8").replaceAll(
                                     // oxlint-disable-next-line require-unicode-regexp -- With `u`, `i` would also match `ſcript`.
                                     /<\/script>/gi,
                                     String.raw`<\/script>`,
                                 ),
+                                type: ElementType.Text,
                             },
                         ];
                         delete elem.attribs["src"];
@@ -203,18 +204,16 @@ export class Inline extends EventEmitter {
                         if (err) return;
                         const idx = elem.parent.children.lastIndexOf(elem);
                         // Replace the element
-                        /* oxlint-disable sort-keys -- Exposed to processStyleElement. */
                         elem.parent.children.splice(idx, 1, {
-                            type: "tag",
-                            name: ElementType.Style,
                             children: [
                                 {
-                                    type: ElementType.Text,
                                     data: body.toString("utf8"),
+                                    type: ElementType.Text,
                                 },
                             ],
+                            name: ElementType.Style,
+                            type: "tag",
                         });
-                        /* oxlint-enable sort-keys */
                         this.processStyleElement(elem.parent.children[idx]);
                     }),
             );
@@ -239,6 +238,7 @@ export class Inline extends EventEmitter {
      * @param path - The resource, relative to the page.
      * @param cb - Called with the resource.
      */
+    // oxlint-disable-next-line max-statements -- The steps share the path and its cache entry.
     load(path: string, cb: LoadCallback): void {
         // oxlint-disable-next-line typescript/no-deprecated -- `url.resolve` also resolves file paths, which `URL` does not.
         path = resolveUrl(this.url, path);

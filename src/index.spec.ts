@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+// oxlint-disable-next-line import/no-namespace -- A test checks all exports.
 import * as inlineModule from "./index.js";
 
 const { default: Inline } = inlineModule;
@@ -91,8 +92,10 @@ function getDataURI(
     });
 }
 
+// oxlint-disable-next-line max-lines-per-function, max-statements -- The tests of one class.
 describe("inline", () => {
     beforeAll(async () => {
+        // oxlint-disable-next-line max-statements -- One case per file that the server has.
         server = createServer((request, response) => {
             const file = files[request.url ?? ""];
             if (request.url === "/moved.png") {
@@ -285,6 +288,7 @@ describe("inline", () => {
     });
 
     it("is what `require()` returns", () => {
+        // oxlint-disable-next-line import/namespace -- Oxlint does not know this kind of export name.
         expect(inlineModule["module.exports"]).toBe(Inline);
     });
 
