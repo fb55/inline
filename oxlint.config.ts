@@ -14,6 +14,7 @@ const publishedImports = [
     "**",
     "!./**",
     "!../**",
+    "!node:*{,/**}",
     ...[
         manifest.name,
         ...Object.keys({
@@ -25,7 +26,6 @@ const publishedImports = [
 ];
 const toolingImports = [
     ...publishedImports,
-    "!node:*{,/**}",
     ...[
         ...builtinModules,
         ...Object.keys(dependencyGroups.devDependencies ?? {}),
@@ -254,6 +254,25 @@ export default defineConfig({
         ),
     },
     overrides: [
+        {
+            // The published package may import only its dependencies and Node.js modules.
+            files: ["src/**/*.ts"],
+            excludeFiles: ["**/*.spec.ts", "src/test/**"],
+            rules: {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        patterns: [
+                            {
+                                group: publishedImports,
+                                message:
+                                    "Published source may only import runtime dependencies and Node.js modules.",
+                            },
+                        ],
+                    },
+                ],
+            },
+        },
         {
             files: ["**/*.spec.ts"],
             rules: off(
