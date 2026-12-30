@@ -13,6 +13,9 @@ import type { PendingValue, Tag } from "./tag.js";
 // oxlint-disable-next-line no-control-regex, require-unicode-regexp -- HTML replaces U+0000. With `u`, `i` would also match `ſcript`.
 const NOT_AS_TEXT = /<\/script|<!--|\u0000/i;
 
+/** The start of an `import()`. */
+const MAY_IMPORT = /\bimport\s*\(/u;
+
 /** Attributes that say how to load a script. */
 const LOADING_ATTRIBUTES = {
     charset: undefined,
@@ -65,6 +68,12 @@ function printScript(tag: Tag, code: string, text?: string): string {
     return tag.print({ ...LOADING_ATTRIBUTES, src }) + (text ?? code);
 }
 
+/** A script on its way. */
+interface PendingScript extends PendingValue {
+    /** Resolves to whether the script may import something. */
+    ready: Promise<boolean>;
+}
+
 /**
  * Load a classic script.
  *
@@ -73,13 +82,21 @@ function printScript(tag: Tag, code: string, text?: string): string {
  * @param address - The address of the script.
  * @returns The script with its address, once it is loaded.
  */
-function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
+function loadClassic(tag: Tag, page: Page, address: URL): PendingScript {
     const loading = page.loader.load(address, "script", (resource) => {
         checkScript(resource);
         checkIntegrity(resource, tag.get("integrity"));
     });
+
+    async function mayImport(): Promise<boolean> {
+        const [script] = await Promise.all([loading.ready, tag.wait()]);
+        // Nearly every encoding has the same bytes for this.
+        const code = new TextDecoder("latin1").decode(script?.body);
+        return MAY_IMPORT.test(code);
+    }
+
     return {
-        ready: Promise.all([loading.ready, tag.wait()]),
+        ready: mayImport(),
         render() {
             const script = loading.take();
             if (!script) return undefined;
@@ -130,11 +147,24 @@ export function inlineScriptPreload(tag: Tag, page: Page): Pending | undefined {
  */
 function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
     const { ready, render } = loadClassic(tag, page, address);
+    // In a `<template>`, an import map may do nothing.
+    const canHaveMap = page.templates.length === 0;
+    let needsMap = false;
+
+    async function prepare(): Promise<void> {
+        needsMap = (await ready) && canHaveMap;
+        if (!needsMap) return;
+        await page.end;
+        await page.modules.wait();
+    }
+
     return (text) => ({
-        ready,
+        ready: prepare(),
         render() {
+            // A module that is imported before the map loads from its address.
+            const map = needsMap ? page.modules.print(false) : "";
             const code = render();
-            if (code === undefined) return tag.print() + text;
+            if (code === undefined) return map + tag.print() + text;
             // `defer`, `async` and `onload` only work with an address, and
             // scripts can read the text of their own element.
             const needsAddress =
@@ -143,7 +173,9 @@ function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
                 tag.get("onload") !== undefined ||
                 text.trim() !== "" ||
                 NOT_AS_TEXT.test(code);
-            return printScript(tag, code, needsAddress ? text : undefined);
+            return (
+                map + printScript(tag, code, needsAddress ? text : undefined)
+            );
         },
     });
 }

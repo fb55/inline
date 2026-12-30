@@ -261,6 +261,34 @@ describe("modules", () => {
         expect(requests).toStrictEqual(["js/a.js"]);
     });
 
+    it("have the import map before a classic script that imports one", async () => {
+        expect.hasAssertions();
+
+        const module = "<script type=module src=a.js></script>";
+        const files = scripts(["a.js", "1"], ["classic.js", "import (name)"]);
+        const map =
+            '<script type="importmap">{"imports":{"http://site/a.js":"data:text/javascript,1"}}</script>';
+        const script =
+            '<script type=module>import "http://site/a.js";</script>';
+        const { html } = await run(
+            `<script src=script.js></script><script src=classic.js></script><script src=classic.js></script>${module}`,
+            files,
+        );
+        const template = await run(
+            `<template><script src=classic.js></script></template>${module}`,
+            files,
+        );
+
+        const classic = "<script>import (name)</script>";
+
+        expect(html).toBe(
+            `<script>alert(1);</script>${map}${classic}${classic}${script}`,
+        );
+        expect(template.html).toBe(
+            `<template>${classic}</template>${map}${script}`,
+        );
+    });
+
     it("are not looked for in a script that cannot run", async () => {
         expect.hasAssertions();
 

@@ -40,6 +40,7 @@ export class Modules {
     readonly #imported = new Map<string, URL>();
     /** What inline adds to the import map, by name. Empty until it is written. */
     readonly #added = new Map<string, string>();
+    #isPrinted = false;
 
     /**
      * @param page - The page.
@@ -142,9 +143,16 @@ export class Modules {
      * Write the import map, once all modules are ready.
      *
      * @param isRemoved - Remove the element once the browser has read it.
-     * @returns The element, or nothing if the page needs none.
+     * @returns The element, or nothing if the page has it already or needs
+     *   none.
      */
     print(isRemoved: boolean): string {
+        if (this.#isPrinted) return "";
+        this.#isPrinted = true;
+        return this.#printMap(isRemoved);
+    }
+
+    #printMap(isRemoved: boolean): string {
         for (const [link, address] of this.#imported) {
             const name = this.#name(address);
             if (name !== link) this.#added.set(name, link);
