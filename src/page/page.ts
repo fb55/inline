@@ -41,6 +41,11 @@ export class Page {
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     readonly modules: Modules = new Modules(this);
+    /**
+     * Whether each classic script may import something before the page ends,
+     * once it is loaded. Those with a place for the import map are gone.
+     */
+    readonly importers: Promise<boolean>[] = [];
     /** Whether links get full addresses, because the page is moved. */
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */

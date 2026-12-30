@@ -3,8 +3,8 @@ import { decodeText } from "../encode/decode.js";
 import { isJavaScript } from "../encode/media-type.js";
 import { checkIntegrity } from "../load/integrity.js";
 import type { Resource } from "../load/resource.js";
-import { printAddress } from "../script/address.js";
-import { addStart } from "../script/start.js";
+import { mayImport } from "../script/imports.js";
+import { keepAddress } from "../script/start.js";
 import type { Pending } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
 import type { PendingValue, Tag } from "./tag.js";
@@ -35,22 +35,6 @@ function checkScript({ essence }: Resource): void {
 }
 
 /**
- * Keep the address in `document.currentScript.src`, which scripts use to find
- * their files. Bundles of webpack stop without it.
- *
- * @param code - The script.
- * @param link - Its address, as a link in the page has it.
- * @returns The script.
- */
-function keepAddress(code: string, link: string): string {
-    if (!/\bcurrentScript\b/u.test(code)) return code;
-    return addStart(
-        code,
-        `document.currentScript&&this.Object.defineProperty(document.currentScript,"src",{value:${printAddress(link, "this")}});`,
-    );
-}
-
-/**
  * Write a script that was loaded.
  *
  * @param tag - The start tag.
@@ -66,7 +50,8 @@ function printScript(tag: Tag, code: string, text?: string): string {
 }
 
 /**
- * Load a classic script.
+ * Load a classic script. If it may import something before the page ends, the
+ * import map goes before it.
  *
  * @param tag - The tag that names it.
  * @param page - The page.
@@ -74,20 +59,38 @@ function printScript(tag: Tag, code: string, text?: string): string {
  * @returns The script with its address, once it is loaded.
  */
 function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
+    // Nothing runs in a plain `<template>`, and `defer` waits for the page.
+    const mayNeedMap =
+        tag.name === "script" &&
+        !page.modules.isUsed &&
+        !page.isInert &&
+        (tag.get("defer") === undefined || tag.get("async") !== undefined);
+    let imports = false;
+
+    function read({ body, charset }: Resource): string {
+        return decodeText(body, charset ?? tag.get("charset"), page.encoding);
+    }
+
     const loading = page.loader.load(address, "script", (resource) => {
         checkScript(resource);
         checkIntegrity(resource, tag.get("integrity"));
+        const code = read(resource);
+        imports = mayNeedMap && mayImport(code);
     });
+
+    async function wait(): Promise<boolean> {
+        await Promise.all([loading.ready, tag.wait()]);
+        return imports;
+    }
+
+    const ready = wait();
+    if (mayNeedMap) page.importers.push(ready);
     return {
-        ready: Promise.all([loading.ready, tag.wait()]),
+        ready,
         render() {
             const script = loading.take();
             if (!script) return undefined;
-            const source = decodeText(
-                script.body,
-                script.charset ?? tag.get("charset"),
-                page.encoding,
-            );
+            const source = read(script);
             const move = page.modules.move(source, script.address, {
                 isModule: false,
                 loads: false,
@@ -182,6 +185,15 @@ function inlineModule(tag: Tag, page: Page, address: URL): ContentRule {
 function moveScript(tag: Tag, page: Page, isModule: boolean): ContentRule {
     const loads = page.inlines("script");
     return (text) => {
+        // After any module or `import()`, Firefox ignores import maps.
+        if (
+            loads &&
+            !page.modules.isUsed &&
+            !page.isInert &&
+            (isModule || mayImport(text))
+        ) {
+            page.importers.push(Promise.resolve(true));
+        }
         const print = page.modules.move(text, page.base, { isModule, loads });
         return (
             print && {

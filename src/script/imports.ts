@@ -68,6 +68,25 @@ export function hasDefault(code: string): boolean {
 }
 
 /**
+ * Tell if a classic script may import something, also from a computed address.
+ *
+ * @param code - The script.
+ * @returns Whether it has an `import()`, or the lexer cannot read it. With the
+ *   syntax of a module, it does not run.
+ */
+export function mayImport(code: string): boolean {
+    if (!/\bimport\b/u.test(code)) return false;
+    try {
+        const { 0: imports, 3: hasModuleSyntax } = parse(code);
+        return (
+            !hasModuleSyntax && imports.some(({ type }) => type === "dynamic")
+        );
+    } catch {
+        return true;
+    }
+}
+
+/**
  * Find the imports of a script whose address is written out.
  *
  * @param code - The script.
