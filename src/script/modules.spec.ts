@@ -302,6 +302,7 @@ describe("modules", () => {
             ["import /* A comment. */ (name)", true],
             // The lexer takes this for the start of a regular expression.
             ["yield / 2; import /* A comment. */ (name)", true],
+            ["yield / 2; Array.from(name)", false],
             ["// import(name)", false],
             ['"import(name)"', false],
             ["api.import(name)", false],
@@ -315,6 +316,23 @@ describe("modules", () => {
             const script = `<script>${code}</script>`;
 
             expect(html).toBe((imports ? map + script : script + map) + last);
+        }
+    });
+
+    it("have the import map before any script after which Firefox ignores one", async () => {
+        expect.hasAssertions();
+
+        for (const script of [
+            "<script type=module>1</script>",
+            "<script>import(name)</script>",
+        ]) {
+            // oxlint-disable-next-line no-await-in-loop -- Each has its own site.
+            const { html } = await run(
+                `${script}<script type=module src=a.js></script>`,
+                scripts(["a.js", "1"]),
+            );
+
+            expect(html).toMatch(/^<script type="importmap">/u);
         }
     });
 

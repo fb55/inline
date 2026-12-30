@@ -211,13 +211,12 @@ export class PageRewriter {
         const { importers, modules } = this.#page;
         if (modules.isUsed) {
             this.#hasImportMap = true;
-            this.#declareCharset();
             importers.push(Promise.resolve(true));
         }
+        if (importers.length === 0) return;
+        this.#declareCharset();
         // A template gets it once it ends.
-        if (importers.length > 0 && !this.#beforeTemplate) {
-            this.output.add(this.#printMap(false));
-        }
+        if (!this.#beforeTemplate) this.output.add(this.#printMap(false));
     }
 
     /**

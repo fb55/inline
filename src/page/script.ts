@@ -49,24 +49,20 @@ function printScript(tag: Tag, code: string, text?: string): string {
     return tag.print({ ...LOADING_ATTRIBUTES, src }) + (text ?? code);
 }
 
-/** A script on its way. */
-interface PendingScript extends PendingValue {
-    /** Resolves to whether it may import something before the page ends. */
-    ready: Promise<boolean>;
-}
-
 /**
- * Load a classic script.
+ * Load a classic script. If it may import something before the page ends, the
+ * import map goes before it.
  *
  * @param tag - The tag that names it.
  * @param page - The page.
  * @param address - The address of the script.
  * @returns The script with its address, once it is loaded.
  */
-function loadClassic(tag: Tag, page: Page, address: URL): PendingScript {
+function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
     // Nothing runs in a plain `<template>`, and `defer` waits for the page.
-    const runsEarly =
+    const mayNeedMap =
         tag.name === "script" &&
+        !page.modules.isUsed &&
         !page.isInert &&
         (tag.get("defer") === undefined || tag.get("async") !== undefined);
     let imports = false;
@@ -79,7 +75,7 @@ function loadClassic(tag: Tag, page: Page, address: URL): PendingScript {
         checkScript(resource);
         checkIntegrity(resource, tag.get("integrity"));
         const code = read(resource);
-        imports = runsEarly && mayImport(code);
+        imports = mayNeedMap && mayImport(code);
     });
 
     async function wait(): Promise<boolean> {
@@ -87,8 +83,10 @@ function loadClassic(tag: Tag, page: Page, address: URL): PendingScript {
         return imports;
     }
 
+    const ready = wait();
+    if (mayNeedMap) page.importers.push(ready);
     return {
-        ready: wait(),
+        ready,
         render() {
             const script = loading.take();
             if (!script) return undefined;
@@ -135,7 +133,6 @@ export function inlineScriptPreload(tag: Tag, page: Page): Pending | undefined {
  */
 function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
     const { ready, render } = loadClassic(tag, page, address);
-    page.importers.push(ready);
     return (text) => ({
         ready,
         render() {
@@ -188,6 +185,15 @@ function inlineModule(tag: Tag, page: Page, address: URL): ContentRule {
 function moveScript(tag: Tag, page: Page, isModule: boolean): ContentRule {
     const loads = page.inlines("script");
     return (text) => {
+        // After any module or `import()`, Firefox ignores import maps.
+        if (
+            loads &&
+            !page.modules.isUsed &&
+            !page.isInert &&
+            (isModule || mayImport(text))
+        ) {
+            page.importers.push(Promise.resolve(true));
+        }
         const print = page.modules.move(text, page.base, { isModule, loads });
         return (
             print && {

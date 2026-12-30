@@ -75,7 +75,7 @@ export function hasDefault(code: string): boolean {
  *   syntax of a module, it does not run.
  */
 export function mayImport(code: string): boolean {
-    if (!MAY_IMPORT.test(code)) return false;
+    if (!/\bimport\b/u.test(code)) return false;
     try {
         const { 0: imports, 3: hasModuleSyntax } = parse(code);
         return (

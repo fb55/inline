@@ -227,6 +227,9 @@ describe("inline", () => {
             "<!doctype html>\n<html><p>a": `<!doctype html>\n<html><meta charset="utf-8"><p>a`,
             "<head><title>a</title><meta charset=UTF-8>":
                 "<head><title>a</title><meta charset=UTF-8>",
+            // The import map can come before this script.
+            "<script type=module>1</script><meta charset=utf-8>":
+                '<meta charset="utf-8"><script type=module>1</script><meta charset=utf-8>',
             [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
