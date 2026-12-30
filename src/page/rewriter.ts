@@ -207,21 +207,41 @@ export class PageRewriter {
      * template around that. What goes in is known at the end of the page.
      */
     #addImportMap(): void {
-        if (this.#hasImportMap || !this.#page.modules.isUsed) return;
-        this.#hasImportMap = true;
-        this.#declareCharset();
-        if (this.#beforeTemplate) {
-            // It would be a child of the element with the shadow root.
-            this.#beforeTemplate.fill(this.#printMap(true));
-        } else {
-            this.output.add(this.#printMap());
+        if (this.#hasImportMap) return;
+        const { importers, modules } = this.#page;
+        if (modules.isUsed) {
+            this.#hasImportMap = true;
+            this.#declareCharset();
+            importers.push(Promise.resolve(true));
+        }
+        // A template gets it once it ends.
+        if (importers.length > 0 && !this.#beforeTemplate) {
+            this.output.add(this.#printMap(false));
         }
     }
 
-    #printMap(isRemoved = false): Pending {
+    /**
+     * Write the import map, if one of the last scripts needs it.
+     *
+     * @param isRemoved - Remove the element once the browser has read it.
+     * @returns The element or nothing, once the scripts are loaded.
+     */
+    #printMap(isRemoved: boolean): Pending {
+        const { end, importers, modules } = this.#page;
+        const scripts = importers.splice(0);
+        let isNeeded = false;
+
+        async function wait(): Promise<void> {
+            const imports = await Promise.all(scripts);
+            isNeeded = imports.includes(true);
+            if (!isNeeded) return;
+            await end;
+            await modules.wait();
+        }
+
         return {
-            ready: this.#waitForModules(),
-            render: () => this.#page.modules.print(isRemoved),
+            ready: wait(),
+            render: () => (isNeeded ? modules.print(isRemoved) : ""),
         };
     }
 
@@ -238,13 +258,9 @@ export class PageRewriter {
     }
 
     #leaveTemplate(): void {
-        this.#beforeTemplate?.fill("");
+        // The import map becomes a child of the element with the shadow root.
+        this.#beforeTemplate?.fill(this.#printMap(true));
         this.#beforeTemplate = undefined;
-    }
-
-    async #waitForModules(): Promise<void> {
-        await this.#page.end;
-        await this.#page.modules.wait();
     }
 
     /**

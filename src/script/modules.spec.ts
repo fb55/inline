@@ -289,6 +289,59 @@ describe("modules", () => {
         );
     });
 
+    it("have the import map before any classic script that may import", async () => {
+        expect.hasAssertions();
+
+        const files = scripts(["a.js", "1"]);
+        const module = "<script type=module src=a.js></script>";
+        const map =
+            '<script type="importmap">{"imports":{"http://site/a.js":"data:text/javascript,1"}}</script>';
+        const last = '<script type=module>import "http://site/a.js";</script>';
+
+        for (const [code, imports] of [
+            ["import /* A comment. */ (name)", true],
+            // The lexer takes this for the start of a regular expression.
+            ["yield / 2; import /* A comment. */ (name)", true],
+            ["// import(name)", false],
+            ['"import(name)"', false],
+            ["api.import(name)", false],
+            ["import(name); export {};", false],
+        ] as const) {
+            // oxlint-disable-next-line no-await-in-loop -- Each has its own site.
+            const { html } = await run(`<script src=b.js></script>${module}`, {
+                ...files,
+                ...scripts(["b.js", code]),
+            });
+            const script = `<script>${code}</script>`;
+
+            expect(html).toBe((imports ? map + script : script + map) + last);
+        }
+    });
+
+    it("do not need the import map before a script that waits for the page", async () => {
+        expect.hasAssertions();
+
+        const { html } = await run(
+            "<script defer src=b.js></script><script type=module src=a.js></script>",
+            scripts(["a.js", "1"], ["b.js", "import(name)"]),
+        );
+
+        expect(html).toMatch(/^<script defer [^]*<script type="importmap">/u);
+    });
+
+    it("have the import map before a shadow root with a classic script that imports", async () => {
+        expect.hasAssertions();
+
+        const { html } = await run(
+            "<div><template shadowrootmode=open><p><script src=b.js></script></template></div><script type=module src=a.js></script>",
+            scripts(["a.js", "1"], ["b.js", "import(name)"]),
+        );
+
+        expect(html).toMatch(
+            /^<div><script type="importmap" [^]*<\/script><template shadowrootmode=open><p><script>import\(name\)<\/script><\/template><\/div><script type=module>/u,
+        );
+    });
+
     it("are not looked for in a script that cannot run", async () => {
         expect.hasAssertions();
 

@@ -3,8 +3,8 @@ import { decodeText } from "../encode/decode.js";
 import { isJavaScript } from "../encode/media-type.js";
 import { checkIntegrity } from "../load/integrity.js";
 import type { Resource } from "../load/resource.js";
-import { printAddress } from "../script/address.js";
-import { addStart } from "../script/start.js";
+import { mayImport } from "../script/imports.js";
+import { keepAddress } from "../script/start.js";
 import type { Pending } from "./output.js";
 import type { ContentRule, Page } from "./page.js";
 import type { PendingValue, Tag } from "./tag.js";
@@ -12,9 +12,6 @@ import type { PendingValue, Tag } from "./tag.js";
 /** Text that would end the element early, or that HTML would change. */
 // oxlint-disable-next-line no-control-regex, require-unicode-regexp -- HTML replaces U+0000. With `u`, `i` would also match `ſcript`.
 const NOT_AS_TEXT = /<\/script|<!--|\u0000/i;
-
-/** The start of an `import()`. */
-const MAY_IMPORT = /\bimport\s*\(/u;
 
 /** Attributes that say how to load a script. */
 const LOADING_ATTRIBUTES = {
@@ -38,22 +35,6 @@ function checkScript({ essence }: Resource): void {
 }
 
 /**
- * Keep the address in `document.currentScript.src`, which scripts use to find
- * their files. Bundles of webpack stop without it.
- *
- * @param code - The script.
- * @param link - Its address, as a link in the page has it.
- * @returns The script.
- */
-function keepAddress(code: string, link: string): string {
-    if (!/\bcurrentScript\b/u.test(code)) return code;
-    return addStart(
-        code,
-        `document.currentScript&&this.Object.defineProperty(document.currentScript,"src",{value:${printAddress(link, "this")}});`,
-    );
-}
-
-/**
  * Write a script that was loaded.
  *
  * @param tag - The start tag.
@@ -70,7 +51,7 @@ function printScript(tag: Tag, code: string, text?: string): string {
 
 /** A script on its way. */
 interface PendingScript extends PendingValue {
-    /** Resolves to whether the script may import something. */
+    /** Resolves to whether it may import something before the page ends. */
     ready: Promise<boolean>;
 }
 
@@ -83,28 +64,35 @@ interface PendingScript extends PendingValue {
  * @returns The script with its address, once it is loaded.
  */
 function loadClassic(tag: Tag, page: Page, address: URL): PendingScript {
+    // Nothing runs in a plain `<template>`, and `defer` waits for the page.
+    const runsEarly =
+        tag.name === "script" &&
+        !page.isInert &&
+        (tag.get("defer") === undefined || tag.get("async") !== undefined);
+    let imports = false;
+
+    function read({ body, charset }: Resource): string {
+        return decodeText(body, charset ?? tag.get("charset"), page.encoding);
+    }
+
     const loading = page.loader.load(address, "script", (resource) => {
         checkScript(resource);
         checkIntegrity(resource, tag.get("integrity"));
+        const code = read(resource);
+        imports = runsEarly && mayImport(code);
     });
 
-    async function mayImport(): Promise<boolean> {
-        const [script] = await Promise.all([loading.ready, tag.wait()]);
-        // Nearly every encoding has the same bytes for this.
-        const code = new TextDecoder("latin1").decode(script?.body);
-        return MAY_IMPORT.test(code);
+    async function wait(): Promise<boolean> {
+        await Promise.all([loading.ready, tag.wait()]);
+        return imports;
     }
 
     return {
-        ready: mayImport(),
+        ready: wait(),
         render() {
             const script = loading.take();
             if (!script) return undefined;
-            const source = decodeText(
-                script.body,
-                script.charset ?? tag.get("charset"),
-                page.encoding,
-            );
+            const source = read(script);
             const move = page.modules.move(source, script.address, {
                 isModule: false,
                 loads: false,
@@ -147,24 +135,12 @@ export function inlineScriptPreload(tag: Tag, page: Page): Pending | undefined {
  */
 function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
     const { ready, render } = loadClassic(tag, page, address);
-    // In a `<template>`, an import map may do nothing.
-    const canHaveMap = page.templates.length === 0;
-    let needsMap = false;
-
-    async function prepare(): Promise<void> {
-        needsMap = (await ready) && canHaveMap;
-        if (!needsMap) return;
-        await page.end;
-        await page.modules.wait();
-    }
-
+    page.importers.push(ready);
     return (text) => ({
-        ready: prepare(),
+        ready,
         render() {
-            // A module that is imported before the map loads from its address.
-            const map = needsMap ? page.modules.print(false) : "";
             const code = render();
-            if (code === undefined) return map + tag.print() + text;
+            if (code === undefined) return tag.print() + text;
             // `defer`, `async` and `onload` only work with an address, and
             // scripts can read the text of their own element.
             const needsAddress =
@@ -173,9 +149,7 @@ function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
                 tag.get("onload") !== undefined ||
                 text.trim() !== "" ||
                 NOT_AS_TEXT.test(code);
-            return (
-                map + printScript(tag, code, needsAddress ? text : undefined)
-            );
+            return printScript(tag, code, needsAddress ? text : undefined);
         },
     });
 }
