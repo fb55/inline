@@ -248,6 +248,29 @@ describe("loading", () => {
         ]);
     });
 
+    it("does not count an answer that says it is too large", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await run(
+            "<img src=7><img src=2>",
+            {},
+            {
+                load({ pathname }) {
+                    const text = pathname.slice(1).repeat(Number(pathname[1]));
+                    return new Response(text, {
+                        headers: { "content-length": `${text.length}` },
+                    });
+                },
+                maxSize: 5,
+                maxTotalSize: 6,
+            },
+        );
+
+        expect(failures).toStrictEqual([
+            "image 7: The file has more than 5 bytes",
+        ]);
+    });
+
     it("rejects in strict mode", async () => {
         expect.hasAssertions();
 
@@ -271,10 +294,11 @@ describe("loading", () => {
         ]);
     });
 
-    it("skips what still waits once there is too much", async () => {
+    it("stops once there is too much", async () => {
         expect.hasAssertions();
 
         let requests = 0;
+        const { promise } = Promise.withResolvers<undefined>();
         const { failures } = await run(
             Array.from({ length: 20 }, (_, index) => `<img src=${index}>`).join(
                 "",
@@ -283,7 +307,8 @@ describe("loading", () => {
             {
                 load() {
                     requests++;
-                    return new Response("four");
+                    // The first one never answers.
+                    return requests === 1 ? promise : new Response("four");
                 },
                 // Also counts what fails.
                 maxSize: 3,
