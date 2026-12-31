@@ -351,6 +351,9 @@ describe("inline", () => {
                 signal: AbortSignal.timeout(20),
             }),
         ).rejects.toThrow("The operation was aborted due to timeout");
+        await expect(
+            run("", {}, { signal: AbortSignal.abort(new Error("Enough")) }),
+        ).rejects.toThrow("Enough");
     });
 });
 
@@ -428,6 +431,18 @@ describe("the stream", () => {
 
         await expect(new Response(result).text()).resolves.toBe(
             "<!doctype html><!-- added --><meta charset=utf-8><p>\u00E9</p>",
+        );
+    });
+
+    it("uses the encoding that a string before the bytes declares", async () => {
+        expect.hasAssertions();
+
+        const stream = new InlineStream("https://example.com/");
+        const parts = ["<meta charset=utf-8>", Buffer.from("<p>\u00E9</p>")];
+        const result = ReadableStream.from(parts).pipeThrough(stream);
+
+        await expect(new Response(result).text()).resolves.toBe(
+            "<meta charset=utf-8><p>\u00E9</p>",
         );
     });
 
