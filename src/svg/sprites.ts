@@ -1,57 +1,19 @@
+import { unescape } from "node:querystring";
+
 import { decodeText } from "../encode/decode.js";
 import type { Loading } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
 import type { Page } from "../page/page.js";
 import type { PendingValue } from "../page/tag.js";
-import { HREFS, Sprite } from "./sprite.js";
-
-/**
- * Check that a page can use the elements of a response.
- *
- * @param image - The response.
- * @param origin - The origin of the page.
- */
-function checkSvg({ address, essence }: Resource, origin: string): void {
-    if (essence !== "image/svg+xml") {
-        throw new TypeError(`The type of the image is ${essence}`);
-    }
-    // Browsers do not follow a redirect to another site here.
-    if (address.origin !== origin) {
-        throw new Error("The image is not from the origin of the page");
-    }
-}
+import { Sprite } from "./sprite.js";
 
 /** An SVG image on its way. */
-interface SpriteLoading {
+interface SpriteFile {
     loading: Loading;
-    ready: Promise<void>;
-    /** The image, if it could be loaded. Known once it is ready. */
+    /** The image, if the page can use it. Known once it is loaded. */
     sprite: Sprite | undefined;
     /** Whether the page has it already. */
     isTaken: boolean;
-}
-
-/** An image inside a copy. */
-interface SpriteImage {
-    attributes: Record<string, string>;
-    /** The attribute with its address. */
-    name: string;
-    link: string;
-    file: PendingValue;
-}
-
-/**
- * Read the fragment of an address.
- *
- * @param address - The address.
- * @returns The `id` it names.
- */
-function readFragment({ hash }: URL): string {
-    try {
-        return decodeURIComponent(hash.slice(1));
-    } catch {
-        return hash.slice(1);
-    }
 }
 
 /**
@@ -60,11 +22,7 @@ function readFragment({ hash }: URL): string {
  */
 export class Sprites {
     readonly #page: Page;
-    readonly #files = new Map<string, SpriteLoading>();
-    /** All that the copies wait for. */
-    readonly #loading: Promise<unknown>[] = [];
-    /** The images inside the copies. */
-    readonly #images: SpriteImage[] = [];
+    readonly #files = new Map<string, SpriteFile>();
 
     /**
      * @param page - The page.
@@ -81,109 +39,66 @@ export class Sprites {
      */
     use(address: URL): PendingValue {
         const file = this.#load(address);
-        const id = readFragment(address);
-        const ready = this.#copy(file, id);
-        this.#loading.push(ready);
         return {
-            ready,
+            ready: file.loading.ready,
             render: () => {
-                if (!file.isTaken && !file.loading.take()) return undefined;
-                file.isTaken = true;
-                if (file.sprite?.has(id) === true) {
-                    return `#${file.sprite.rename(id)}`;
+                // The page gets the file once, however often it is used.
+                if (!file.loading.take(file.isTaken ? 0 : undefined)) {
+                    return undefined;
                 }
-                const error = new Error(`The image has no element #${id}`);
-                this.#page.loader.fail(address, "image", error);
-                return undefined;
+                file.isTaken = true;
+                const id = unescape(address.hash.slice(1));
+                const link = file.sprite?.use(id);
+                if (link === undefined) {
+                    const error = new Error(`The image has no element #${id}`);
+                    this.#page.loader.fail(address, "image", error);
+                }
+                return link;
             },
         };
     }
 
     /**
-     * Wait for all copies.
-     */
-    async wait(): Promise<void> {
-        // The list grows on the way.
-        for (const loading of this.#loading) {
-            // oxlint-disable-next-line no-await-in-loop -- They all load at the same time already.
-            await loading;
-        }
-    }
-
-    /**
-     * Write the copies.
+     * Write the copies, once everything before them is written.
      *
      * @returns An image that takes no room.
      */
     print(): string {
-        for (const { attributes, file, link, name } of this.#images) {
-            attributes[name] = file.render() ?? link;
-        }
-        const groups = Array.from(
+        const copies = Array.from(
             this.#files.values(),
             ({ sprite }) => sprite?.print() ?? "",
+        ).join("");
+        return (
+            copies &&
+            `<svg aria-hidden="true" width="0" height="0" style="position:absolute">${copies}</svg>`
         );
-        if (groups.every((group) => group === "")) return "";
-        return `<svg aria-hidden="true" width="0" height="0" style="position:absolute">${groups.join("")}</svg>`;
     }
 
-    #load(address: URL): SpriteLoading {
-        const url = new URL(address);
-        url.hash = "";
-        const known = this.#files.get(url.href);
+    #load(address: URL): SpriteFile {
+        const key = address.href.replace(/#.*/u, "");
+        const known = this.#files.get(key);
         if (known) return known;
 
-        const loading = this.#page.loader.load(url, "image", (image) => {
-            checkSvg(image, this.#page.origin);
-        });
-        const prefix = `inline-${this.#files.size + 1}`;
-        const file: SpriteLoading = {
-            isTaken: false,
-            loading,
-            ready: read(),
-            sprite: undefined,
-        };
-        this.#files.set(url.href, file);
-        return file;
-
-        /** Read the image, once it is there. */
-        async function read(): Promise<void> {
-            const image = await loading.ready;
-            if (!image) return;
+        const prefix = `inline-${this.#files.size + 1}-`;
+        const check = ({ address: from, ...image }: Resource): void => {
+            if (image.essence !== "image/svg+xml") {
+                throw new TypeError(
+                    `The type of the image is ${image.essence}`,
+                );
+            }
+            // Browsers do not follow a redirect to another site here.
+            if (from.origin !== this.#page.origin) {
+                throw new Error("The image is not from the origin of the page");
+            }
             const source = decodeText(image.body, image.charset, "utf-8");
             file.sprite = new Sprite(source, prefix);
-        }
-    }
-
-    /**
-     * Copy an element, and load the images inside.
-     *
-     * @param file - The image it comes from.
-     * @param id - Its `id`.
-     */
-    async #copy(file: SpriteLoading, id: string): Promise<void> {
-        await file.ready;
-        const image = await file.loading.ready;
-        if (!image || !file.sprite) return;
-        for (const { attribs, name: element } of file.sprite.use(id)) {
-            const isImage = element === "image" || element === "feImage";
-            for (const name of isImage ? HREFS : []) {
-                const address = this.#page.resolve(
-                    attribs[name],
-                    "image",
-                    image.address,
-                );
-                if (address) {
-                    const inner = this.#page.loadAsUrl(address, "image");
-                    this.#loading.push(inner.ready);
-                    this.#images.push({
-                        attributes: attribs,
-                        file: inner,
-                        link: this.#page.link(address),
-                        name,
-                    });
-                }
-            }
-        }
+        };
+        const file: SpriteFile = {
+            isTaken: false,
+            loading: this.#page.loader.load(address, "image", check),
+            sprite: undefined,
+        };
+        this.#files.set(key, file);
+        return file;
     }
 }

@@ -113,7 +113,7 @@ export class PageRewriter {
         this.#copyUntil(this.#offset + this.#source.length);
         const { sprites } = this.#page;
         this.output.add({
-            ready: sprites.wait(),
+            ready: Promise.resolve(),
             render: () => sprites.print(),
         });
         this.#page.finish();

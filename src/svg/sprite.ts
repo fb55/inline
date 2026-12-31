@@ -1,273 +1,181 @@
-import { render } from "dom-serializer";
-import {
-    type Document,
-    type Element,
-    isCDATA,
-    type ParentNode,
-    isTag,
-    isText,
-} from "domhandler";
-import { DomUtils, parseDocument } from "htmlparser2";
+import { Parser } from "htmlparser2";
 
 /** What draws something. Scripts, links and HTML do not work in a `<use>`. */
 const DRAWING =
-    /^(?:animate(?:Motion|Transform)?|circle|clipPath|defs|desc|ellipse|fe[A-Z]\w+|filter|g|image|line|linearGradient|marker|mask|metadata|mpath|path|pattern|polygon|polyline|radialGradient|rect|set|stop|svg|switch|symbol|text|textPath|title|tspan|use|view)$/u;
-
-/** Attributes to copy. Those for events do not work in a `<use>`. */
-const ATTRIBUTE = /^(?!on)[a-z][\w:.-]*$/iu;
-
-/** Attributes with names that would mean something else in the page. */
-const NAMES = new Set(["class", "id"]);
-
-/** Elements inside each other. Real images need far fewer. */
-const MAX_DEPTH = 256;
-
-/** The attributes that name other elements or files. */
-export const HREFS: readonly string[] = ["href", "xlink:href"];
+    /^(?:animate(?:Motion|Transform)?|circle|clipPath|defs|ellipse|fe[A-Z]\w+|filter|g|image|line|linearGradient|marker|mask|mpath|path|pattern|polygon|polyline|radialGradient|rect|set|stop|svg|switch|symbol|text|textPath|tspan|use)$/u;
 
 /**
- * Read an image. What is nested too deep is left out, as writing it would
- * exceed the stack.
- *
- * @param source - The image.
- * @returns Its tree.
+ * Attributes to copy. Those for events do not work in a `<use>`, and a class
+ * would get the styles of the page.
  */
-function parseImage(source: string): Document {
-    const document = parseDocument(source, { xmlMode: true });
-    let level: ParentNode[] = [document];
-    for (let depth = 0; depth < MAX_DEPTH; depth++) {
-        level = level.flatMap(({ children }) =>
-            children.filter((child) => isTag(child)),
-        );
-    }
-    for (const element of level) element.children = [];
-    return document;
+const ATTRIBUTE = /^(?!on|class$|xmlns)[a-z][\w:.-]*$/iu;
+
+/** The addresses in an attribute: all of an `href`, or each `url()`. */
+const HREF = /^(?<start>\s*)(?<address>.*)$/su;
+const URLS = /(?<start>url\(\s*["']?)(?<address>[^"')\s]*)/giu;
+
+/** An element of the image. */
+interface SpriteElement {
+    /** Its place in the text. */
+    start: number;
+    end: number;
+    children: SpriteElement[];
+    /** The `id` of each element it refers to. */
+    references: string[];
+    isCopied: boolean;
 }
 
 /**
- * An SVG image whose elements are used one by one.
+ * Write text for the page.
+ *
+ * @param text - The text.
+ * @returns The text, with escapes for an element or an attribute.
+ */
+function escapeText(text: string): string {
+    return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll('"', "&quot;");
+}
+
+/**
+ * An SVG image whose elements are used one by one. It comes without its
+ * `<style>` elements: Firefox and Safari ignore them in a `<use>`, and here
+ * they would change the page.
  */
 export class Sprite {
-    readonly #document: Document;
-    readonly #ids = new Map<string, Element>();
-    /** The texts of all `<style>` elements, and the animations they name. */
-    readonly #styles: string[] = [];
-    readonly #animations: ReadonlySet<string | undefined>;
-    /** The elements to copy, and those around them. */
-    readonly #copied = new Set<Element>();
-    readonly #parents = new Set<unknown>();
-    /** Goes before each `id`, class and animation. */
+    /** Goes before each `id`. */
     readonly #prefix: string;
+    /** The image, as it is written into the page. */
+    #text = "";
+    /** All elements in order, and those with an `id`. */
+    readonly #elements: SpriteElement[] = [];
+    readonly #ids = new Map<string, SpriteElement>();
 
     /**
+     * Read an image. Throws if it needs other files.
+     *
      * @param source - The image.
-     * @param prefix - What goes before each `id`, class and animation.
+     * @param prefix - What goes before each `id`.
      */
     constructor(source: string, prefix: string) {
         this.#prefix = prefix;
-        this.#document = parseImage(source);
-        for (const element of this.#findElements()) {
-            const { id = "" } = element.attribs;
-            if (!this.#ids.has(id)) this.#ids.set(id, element);
-            if (element.name === "style") {
-                this.#styles.push(DomUtils.textContent(element));
-            }
-        }
-        this.#animations = new Set(
-            Array.from(
-                this.#styles
-                    .join("\n")
-                    .matchAll(/@(?:-\w+-)?keyframes\s+(?<name>[\w-]+)/gu),
-                ({ groups }) => groups?.["name"],
-            ),
+        const open: SpriteElement[] = [];
+        /** How many elements are open that are left out. */
+        let skipped = 0;
+        const parser = new Parser(
+            {
+                onclosetag: (name) => {
+                    if (skipped > 0) {
+                        skipped--;
+                        return;
+                    }
+                    this.#text += `</${name}>`;
+                    const element = open.pop();
+                    if (element) element.end = this.#text.length;
+                },
+                onopentag: (name, attributes) => {
+                    if (skipped > 0 || !DRAWING.test(name)) {
+                        skipped++;
+                        return;
+                    }
+                    const element = this.#addElement(name, attributes);
+                    open.at(-1)?.children.push(element);
+                    open.push(element);
+                },
+                ontext: (text) => {
+                    if (skipped === 0) this.#text += escapeText(text);
+                },
+            },
+            { xmlMode: true },
         );
-    }
-
-    /**
-     * Tell if the image has an element.
-     *
-     * @param id - The `id` of the element.
-     * @returns Whether it does.
-     */
-    has(id: string): boolean {
-        return this.#ids.has(id);
+        parser.end(source);
     }
 
     /**
      * Copy an element, and those it refers to.
      *
      * @param id - The `id` of the element.
-     * @returns All elements that are new in the copy.
+     * @returns The address of the copy, or `undefined` if there is no such
+     *   element.
      */
-    use(id: string): Element[] {
-        const added: Element[] = [];
-        const wanted = new Set([id]);
-        // The set grows on the way.
-        for (const next of wanted) {
-            const element = this.#ids.get(next);
-            if (element) this.#copy(element, added, wanted);
+    use(id: string): string | undefined {
+        const target = this.#ids.get(id);
+        if (!target) return undefined;
+        const wanted = [target];
+        // The list grows on the way.
+        for (const element of wanted) {
+            if (!element.isCopied) {
+                element.isCopied = true;
+                for (const child of element.children) wanted.push(child);
+                for (const reference of element.references) {
+                    const other = this.#ids.get(reference);
+                    if (other) wanted.push(other);
+                }
+            }
         }
-        return added;
-    }
-
-    /**
-     * Find out what an element is called in the page.
-     *
-     * @param id - The `id` in the image.
-     * @returns The `id` in the page.
-     */
-    rename(id: string): string {
-        return `${this.#prefix}-${id}`;
+        return `#${this.#prefix}${id}`;
     }
 
     /**
      * Write what is copied.
      *
-     * @returns A group with the elements, or nothing if there are none.
+     * @returns The elements.
      */
     print(): string {
-        if (this.#copied.size === 0) return "";
-        const root = this.#document;
-        const styles = this.#styles
-            .map((text) => this.#moveStyle(text))
-            .map(
-                (css) =>
-                    `<style>${css.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</style>`,
-            )
-            .join("");
-        for (const parent of [root, ...this.#findElements()]) {
-            const isCopied = isTag(parent) && this.#copied.has(parent);
-            parent.children = parent.children.filter((child) =>
-                isTag(child)
-                    ? DRAWING.test(child.name) &&
-                      (this.#copied.has(child) || this.#parents.has(child))
-                    : isCopied && (isText(child) || isCDATA(child)),
-            );
-            if (isTag(parent)) this.#moveAttributes(parent);
-        }
-        const copy = render(root, {
-            // oxlint-disable-next-line unicorn/text-encoding-identifier-case -- The only name it takes.
-            encodeEntities: "utf8",
-            selfClosingTags: false,
-            xmlMode: true,
-        });
-        return `<g>${styles}${copy}</g>`;
-    }
-
-    /**
-     * Keep a stylesheet from changing the rest of the page. Chrome does not
-     * apply `@scope` in a `<use>`, so classes get other names, as each `id`
-     * does. Selectors without either would match other images, so they go.
-     *
-     * @param css - The stylesheet.
-     * @returns The stylesheet for the page.
-     */
-    #moveStyle(css: string): string {
-        const text = css.replaceAll(/\/\*(?:.*?\*\/|.*$)/gsu, "");
-        return this.#renameAnimations(text)
-            .replaceAll(
-                /(?<=url\(\s*["']?)#(?<id>[^"')\s]+)/gu,
-                (match, id: string) => this.#renameReference(match, id),
-            )
-            .replaceAll(/[^{};]+\{?/gu, (prelude) => {
-                // `from`, `to` and percentages are parts of an animation.
-                const isSelector =
-                    prelude.endsWith("{") &&
-                    !/^\s*(?:@|(?:from|to|[\d.]+%)\s*[,{])/u.test(prelude);
-                if (!isSelector) return prelude;
-                return prelude
-                    .split(",")
-                    .map((selector) =>
-                        /[#.]/u.test(selector)
-                            ? selector.replaceAll(
-                                  /(?<=[#.])(?=[a-z_-])/giu,
-                                  `${this.#prefix}-`,
-                              )
-                            : selector.replace(/[^{]+/u, ":not(*)"),
-                    )
-                    .join(",");
-            });
-    }
-
-    #renameAnimations(css: string): string {
-        return css.replaceAll(
-            /(?:@(?:-\w+-)?keyframes|animation(?:-name)?\s*:)[^;{}]*/gu,
-            (part) =>
-                part.replaceAll(/[\w-]+/gu, (word) =>
-                    this.#animations.has(word) ? this.rename(word) : word,
-                ),
-        );
-    }
-
-    #findElements(): Element[] {
-        return DomUtils.findAll(() => true, this.#document.children);
-    }
-
-    /**
-     * Mark an element, and note what it refers to.
-     *
-     * @param target - The element.
-     * @param added - Gets the elements that are new in the copy.
-     * @param wanted - Gets the `id` of each element that is needed too.
-     */
-    #copy(target: Element, added: Element[], wanted: Set<string>): void {
-        let { parent } = target;
-        while (parent && !this.#parents.has(parent)) {
-            this.#parents.add(parent);
-            ({ parent } = parent);
-        }
-        const elements = [target];
-        // The list grows on the way.
-        for (const element of elements) {
-            if (!this.#copied.has(element)) {
-                this.#copied.add(element);
-                added.push(element);
-                for (const child of element.children) {
-                    if (isTag(child)) elements.push(child);
-                }
-                for (const [name, value] of Object.entries(element.attribs)) {
-                    this.#renameReferences(name, value, wanted);
-                }
+        let result = "";
+        let position = 0;
+        for (const { end, isCopied, start } of this.#elements) {
+            // What is inside another element is there already.
+            if (isCopied && start >= position) {
+                result += this.#text.slice(start, end);
+                position = end;
             }
         }
+        return result;
     }
 
-    #renameReferences(
+    #addElement(
         name: string,
-        value: string,
-        found?: Set<string>,
-    ): string {
-        const pattern = HREFS.includes(name)
-            ? /^\s*#(?<id>.+)$/u
-            : /(?<=url\(\s*["']?)#(?<id>[^"')\s]+)/gu;
-        return value.replace(pattern, (match, id: string) => {
-            found?.add(id);
-            return this.#renameReference(match, id);
-        });
-    }
-
-    #renameReference(match: string, id: string | undefined): string {
-        return id !== undefined && this.#ids.has(id)
-            ? `#${this.rename(id)}`
-            : match;
-    }
-
-    #moveAttributes(element: Element): void {
-        element.attribs = Object.fromEntries(
-            Object.entries(element.attribs)
-                .filter(
-                    ([name]) =>
-                        ATTRIBUTE.test(name) && !name.startsWith("xmlns"),
-                )
-                .map(([name, value]) => [name, this.#moveValue(name, value)]),
-        );
-    }
-
-    #moveValue(name: string, value: string): string {
-        if (NAMES.has(name)) {
-            return value.replaceAll(/\S+/gu, (word) => this.rename(word));
+        attributes: Readonly<Record<string, string>>,
+    ): SpriteElement {
+        const element: SpriteElement = {
+            children: [],
+            end: 0,
+            isCopied: false,
+            references: [],
+            start: this.#text.length,
+        };
+        this.#elements.push(element);
+        this.#text += `<${name}`;
+        for (const [key, value] of Object.entries(attributes)) {
+            // The first of several elements with an `id` counts.
+            if (key === "id" && !this.#ids.has(value)) {
+                this.#ids.set(value, element);
+            }
+            if (ATTRIBUTE.test(key)) {
+                const moved =
+                    key === "id"
+                        ? this.#prefix + value
+                        : this.#moveValue(key, value, element.references);
+                this.#text += ` ${key}="${escapeText(moved)}"`;
+            }
         }
-        const text = this.#renameReferences(name, value);
-        return name === "style" ? this.#renameAnimations(text) : text;
+        this.#text += ">";
+        return element;
+    }
+
+    #moveValue(name: string, value: string, references: string[]): string {
+        return value.replace(
+            /(?:^|:)href$/u.test(name) ? HREF : URLS,
+            (match, start: string, address: string) => {
+                if (address.startsWith("#")) {
+                    references.push(address.slice(1));
+                    return `${start}#${this.#prefix}${address.slice(1)}`;
+                }
+                if (address === "" || /^data:/iu.test(address)) return match;
+                throw new Error("The image needs other files");
+            },
+        );
     }
 }
