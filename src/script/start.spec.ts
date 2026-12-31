@@ -10,6 +10,7 @@ describe("the start of a script", () => {
         '/**/ // "a"\n"use strict" // b\nf()',
         '"x" ; \'b\'\n"use strict"\n!f()',
         '"use strict"\n++a',
+        '<!-- a\n"use strict"\ninπ()',
         '#!/bin/node\n"use strict"\nf()',
         String.raw`"\n";"use strict"`,
     ])("keeps strict mode on: %s", (code) => {

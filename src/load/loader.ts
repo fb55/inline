@@ -1,9 +1,9 @@
 import { parseMediaType } from "../encode/media-type.js";
 import type { InlineOptions, LoadFailure, ResourceKind } from "../options.js";
 import { cleanAddress, shareCredentials } from "./address.js";
-import { readBody } from "./body.js";
+import { type BodyOptions, readBody } from "./body.js";
 import { loadFile } from "./file.js";
-import { type HttpOptions, loadHttp } from "./http.js";
+import { loadHttp } from "./http.js";
 import type { Resource } from "./resource.js";
 
 const MIB = 1024 * 1024;
@@ -235,13 +235,15 @@ export class Loader {
         signal: AbortSignal,
     ): Promise<Resource> {
         const { dispatcher, load, maxSize } = this.#options;
-        const count =
-            kind === "page"
-                ? undefined
-                : (size: number): void => {
-                      this.#loaded += size;
-                      this.#checkTotalSize();
-                  };
+        const options: BodyOptions = {
+            count: (size) => {
+                if (kind === "page") return;
+                this.#loaded += size;
+                this.#checkTotalSize();
+            },
+            maxSize,
+            signal,
+        };
         // The option is about what the page uses.
         if (
             address.protocol === "file:" &&
@@ -253,23 +255,19 @@ export class Loader {
         await this.#check(address, kind);
         signal.throwIfAborted();
         const response = await load?.(new URL(address), { kind, signal });
-        if (response) {
-            return this.#readResponse(address, response, { count, signal });
-        }
+        if (response) return this.#readResponse(address, response, options);
         signal.throwIfAborted();
         if (address.protocol === "file:") {
-            return loadFile(address, maxSize, count);
+            return loadFile(address, options);
         }
         if (!["http:", "https:"].includes(address.protocol)) {
             throw new Error(`inline cannot load ${address.protocol} addresses`);
         }
         return loadHttp(address, {
+            ...options,
             accept: accepted[kind],
             check: (next) => this.#check(next, kind),
-            count,
             dispatcher,
-            maxSize,
-            signal,
         });
     }
 
@@ -283,7 +281,7 @@ export class Loader {
     async #readResponse(
         requested: URL,
         response: Response,
-        { count, signal }: Pick<HttpOptions, "count" | "signal">,
+        options: BodyOptions,
     ): Promise<Resource> {
         const address = response.url === "" ? requested : new URL(response.url);
         if (!response.ok) {
@@ -295,10 +293,10 @@ export class Loader {
             address,
             body: await readBody(
                 // Cancels the body once nothing waits for it any more.
-                response.body?.pipeThrough(new TransformStream(), { signal }) ??
-                    ReadableStream.from([]),
-                this.#options.maxSize,
-                count,
+                response.body?.pipeThrough(new TransformStream(), {
+                    signal: options.signal,
+                }) ?? ReadableStream.from([]),
+                options,
             ),
         };
     }
