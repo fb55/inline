@@ -10,7 +10,7 @@ import {
 
 import { parseMediaType } from "../encode/media-type.js";
 import { shareCredentials } from "./address.js";
-import { readBody } from "./body.js";
+import { type BodyOptions, readBody } from "./body.js";
 import type { Resource } from "./resource.js";
 
 /** The number of redirects browsers follow. */
@@ -19,13 +19,10 @@ const MAX_REDIRECTS = 20;
 /**
  * How to send a request.
  */
-export interface HttpOptions {
+export interface HttpOptions extends BodyOptions {
     /** The `Accept` header. */
     accept: string;
     dispatcher: Dispatcher | undefined;
-    maxSize: number;
-    /** Stops the request. */
-    signal: AbortSignal;
 }
 
 /**
@@ -138,7 +135,7 @@ export async function loadHttp(
                     current,
                 ),
                 address: current,
-                body: await readBody(response.body, options.maxSize),
+                body: await readBody(response.body, options),
             };
         }
         /* oxlint-enable no-await-in-loop */

@@ -171,7 +171,7 @@ export class Loader {
             if (!this.#allowsFiles) {
                 throw new Error("The page may not use files");
             }
-            return loadFile(address, MAX_SIZE);
+            return loadFile(address, { maxSize: MAX_SIZE, signal });
         }
         if (!["http:", "https:"].includes(address.protocol)) {
             throw new Error(`inline cannot load ${address.protocol} addresses`);
