@@ -59,12 +59,12 @@ describe("images", () => {
         expect.hasAssertions();
 
         const result = await run(
-            '<picture><source media="(width < 9px)" srcset=a.png><source type=image/jxl srcset=b.png><source type=image/avif srcset=c.png><source srcset=x.png><img src=y.png></picture><img src=a.png><source srcset=x.png>',
+            '<picture><source media="(width < 9px)" srcset=a.png><source type=image/jxl srcset=b.png><source type=image/avif srcset=c.png><source srcset=x.png><img src=y.png></picture><img src=a.png><source srcset=x.png><picture><source srcset=c.png><a><img src=a.png></a></picture>',
             images,
         );
 
         expect(result.html).toBe(
-            '<picture><source media="(width < 9px)" srcset="data:image/png,A"><source type=image/jxl srcset="data:image/png,B%20b%2C"><source type=image/avif srcset="data:image/png,C"><source srcset=x.png><img src=y.png></picture><img src="data:image/png,A"><source srcset=x.png>',
+            '<picture><source media="(width < 9px)" srcset="data:image/png,A"><source type=image/jxl srcset="data:image/png,B%20b%2C"><source type=image/avif srcset="data:image/png,C"><source srcset=x.png><img src=y.png></picture><img src="data:image/png,A"><source srcset=x.png><picture><source srcset="data:image/png,C"><a><img src="data:image/png,A"></a></picture>',
         );
         expect(result.failures).toStrictEqual([]);
     });
