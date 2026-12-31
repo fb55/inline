@@ -224,9 +224,12 @@ describe("loading", () => {
             {
                 2: ["", "22"],
                 20: (_request, response) => {
-                    // Refused before it counts toward the total.
-                    response.writeHead(200, { "content-length": 20 });
-                    response.end("2".repeat(20));
+                    // Refused by its size alone: nothing follows.
+                    response.writeHead(200, {
+                        "content-encoding": "gzip",
+                        "content-length": 20,
+                    });
+                    response.flushHeaders();
                 },
                 4: ["", "4444"],
                 8: (_request, response) => {
@@ -234,7 +237,7 @@ describe("loading", () => {
                     response.end(gzipSync("88888888"));
                 },
             },
-            { maxSize: 6, maxTotalSize: 14 },
+            { maxSize: 6, maxTotalSize: 14, timeout: 1000 },
         );
 
         expect(result.html).toBe(
@@ -247,26 +250,30 @@ describe("loading", () => {
         ]);
     });
 
-    it("does not count an answer that says it is too large", async () => {
+    it("drops an answer that says it is too large", async () => {
         expect.hasAssertions();
 
+        const { promise: next, resolve } = Promise.withResolvers<Response>();
+        const body = new ReadableStream({
+            // Without this, the second image never loads.
+            cancel() {
+                resolve(new Response("b"));
+            },
+        });
+        const large = new Response(body, {
+            headers: { "content-length": "7" },
+        });
         const { failures } = await run(
-            "<img src=7><img src=2>",
+            "<img src=a><img src=b>",
             {},
             {
-                load({ pathname }) {
-                    const text = pathname.slice(1).repeat(Number(pathname[1]));
-                    return new Response(text, {
-                        headers: { "content-length": `${text.length}` },
-                    });
-                },
+                load: ({ pathname }) => (pathname === "/a" ? large : next),
                 maxSize: 5,
-                maxTotalSize: 6,
             },
         );
 
         expect(failures).toStrictEqual([
-            "image 7: The file has more than 5 bytes",
+            "image a: The file has more than 5 bytes",
         ]);
     });
 
