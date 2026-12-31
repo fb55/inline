@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+
 import { parseMediaType } from "../encode/media-type.js";
 import type { InlineOptions, LoadFailure, ResourceKind } from "../options.js";
 import { cleanAddress, shareCredentials } from "./address.js";
@@ -300,9 +302,11 @@ export class Loader {
             address,
             body: await readBody(
                 // Cancels the body once nothing waits for it any more.
-                response.body?.pipeThrough(new TransformStream(), {
-                    signal: options.signal,
-                }) ?? ReadableStream.from([]),
+                response.body
+                    ? Readable.fromWeb(response.body, {
+                          signal: options.signal,
+                      })
+                    : Readable.from([]),
                 options,
                 Number(response.headers.get("content-length")),
             ),
