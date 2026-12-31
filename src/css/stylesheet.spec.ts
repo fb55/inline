@@ -96,14 +96,23 @@ describe("resources of stylesheets", () => {
         expect.hasAssertions();
 
         const result = await runCss(
-            `@font-face{src:url(/1.woff2),url(/2.svg),url(/3.woff),url(/4.ttf),url(/5.ttf)}@font-face{src:url(data:,a),url(/6.ttf)}`,
-            { "4.ttf": ["font/ttf", "4"], "5.ttf": ["font/ttf", "5"] },
+            `@font-face{src:url(/1.woff2),url(/2.svg),url(/3.woff),url(/color.ttf)tech(color-COLRv1),url(/4.ttf),url(/5.ttf)}@font-face{src:url(data:,a),url(/6.ttf)}`,
+            {
+                "4.ttf": ["font/ttf", "4"],
+                "5.ttf": ["font/ttf", "5"],
+                "color.ttf": ["font/ttf", "c"],
+            },
         );
 
         expect(result.css).toMatch(
-            /url\("http:[^"]*3\.woff"\),url\("data:font\/ttf,4"\),url\("http:[^"]*5\.ttf"\)/u,
+            /url\("http:[^"]*3\.woff"\),url\("data:font\/ttf,c"\)tech\(color-COLRv1\),url\("data:font\/ttf,4"\),url\("http:[^"]*5\.ttf"\)/u,
         );
-        expect(result.requests).toStrictEqual(["1.woff2", "3.woff", "4.ttf"]);
+        expect(result.requests.toSorted()).toStrictEqual([
+            "1.woff2",
+            "3.woff",
+            "4.ttf",
+            "color.ttf",
+        ]);
     });
 
     it("ends where stylesheets import each other", async () => {

@@ -16,6 +16,8 @@ export interface Reference {
     address: string;
     /** What it is for. Another stylesheet is an `@import`. */
     kind: ResourceKind;
+    /** Whether it is a font that every current browser reads. */
+    isCommon: boolean;
     /** Whether browsers have no use for it: a font format that none reads. */
     isSpare: boolean;
     /** Whether it is a font after one that all browsers read. */
@@ -147,15 +149,19 @@ class ReferenceScanner {
         const kind = this.#findKind();
         // An address with nothing but a fragment is about the page itself.
         if (!kind || /^\s*(?:#|$)/u.test(address)) return;
+        const support =
+            kind === "font" ? this.#findSupport(address) : undefined;
         this.references.push({
             address,
             end: this.#position,
+            isCommon: support === "all",
             isFallback: kind === "font" && this.#hasCommonFont,
-            isSpare: kind === "font" && this.#isOldFont(address),
+            isSpare: support === "none",
             isString,
             kind,
             start,
         });
+        this.#hasCommonFont ||= support === "all";
     }
 
     /**
@@ -181,22 +187,28 @@ class ReferenceScanner {
         return "style";
     }
 
-    #isOldFont(address: string): boolean {
+    /**
+     * Find out which browsers read the font at this place.
+     *
+     * @param address - Its address.
+     * @returns Whether all, none or some of the current ones do.
+     */
+    #findSupport(address: string): "all" | "none" | "some" {
         FONT_FORMAT.lastIndex = this.#position;
         const match = FONT_FORMAT.exec(this.#css);
         // Whatever follows, it is no reason to do without the other fonts.
-        if (!match) return false;
+        if (!match) return "some";
         const groups: Partial<Record<string, string>> = match.groups ?? {};
         const format = groups["format"]?.toLowerCase();
         const isOld =
             format === undefined
                 ? /^[^#?]*\.(?:eot|svg)(?:[#?]|$)/iu.test(address)
                 : OLD_FORMATS.has(format);
-        this.#hasCommonFont ||=
-            !isOld &&
+        if (isOld) return "none";
+        const isCommon =
             groups["tech"] === undefined &&
             (format === undefined || COMMON_FORMATS.has(format));
-        return isOld;
+        return isCommon ? "all" : "some";
     }
 }
 

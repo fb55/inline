@@ -94,7 +94,8 @@ export class Stylesheet {
         this.#parts = findReferences(text, isDeclarations)
             .map((reference) => {
                 const part = startPart(reference, context, font);
-                if (!reference.isSpare) font = part.file;
+                // Some browsers skip any other font, and need one after it.
+                if (reference.isCommon) font = part.file;
                 return part;
             })
             .filter(
@@ -175,9 +176,9 @@ export class Stylesheet {
 }
 
 /**
- * Load a font if the one before it cannot be loaded.
+ * Load a font if no common one before it can be loaded.
  *
- * @param previous - The font before it.
+ * @param previous - The last common font before it.
  * @param load - Starts to load it.
  * @returns The new address, if it is needed.
  */
@@ -207,7 +208,7 @@ function loadFallback(
  *
  * @param reference - The address.
  * @param context - Where the stylesheet comes from.
- * @param previous - The file of the address before it, if that is loaded.
+ * @param previous - The file of the last common font, if that is loaded.
  * @returns The address, and what comes in its place.
  */
 function startPart(
