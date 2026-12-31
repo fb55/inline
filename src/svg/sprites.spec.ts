@@ -15,7 +15,7 @@ describe("elements of other SVG images", () => {
             {
                 "sprite.svg": [
                     "image/svg+xml",
-                    '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" fill="red"> <defs><linearGradient id="g"/><path id="p"/><path id="q"/></defs><symbol id="a" viewBox="0 0 1 1"><text>A &amp; &lt;</text><use href="#p"/><path fill="url(#g)" color="#p"/></symbol><symbol id="b"/></svg>',
+                    '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" fill="red"> <defs><linearGradient id="g"/><path id="p"/><path id="q"/></defs><symbol id="a" viewBox="0 0 1 1"><title>A</title><text>A &amp; &lt;</text><use href="#p"/><path fill="url(#g)" color="#p"/></symbol><symbol id="b"/></svg>',
                 ],
             },
         );
@@ -23,7 +23,7 @@ describe("elements of other SVG images", () => {
         expect(failures).toStrictEqual([]);
         expect(requests).toStrictEqual(["sprite.svg"]);
         expect(html).toBe(
-            `<svg><use href="#inline-1-a"/><use xlink:href="#inline-1-a"/><use href="#own"/></svg>${start}<linearGradient id="inline-1-g"></linearGradient><path id="inline-1-p"></path><symbol id="inline-1-a" viewBox="0 0 1 1"><text>A &amp; &lt;</text><use href="#inline-1-p"></use><path fill="url(#inline-1-g)" color="#p"></path></symbol></svg>`,
+            `<svg><use href="#inline-1-a"/><use xlink:href="#inline-1-a"/><use href="#own"/></svg>${start}<linearGradient id="inline-1-g"></linearGradient><path id="inline-1-p"></path><symbol id="inline-1-a" viewBox="0 0 1 1"><title>A</title><text>A &amp; &lt;</text><use href="#inline-1-p"></use><path fill="url(#inline-1-g)" color="#p"></path></symbol></svg>`,
         );
     });
 
@@ -33,12 +33,12 @@ describe("elements of other SVG images", () => {
         const { html } = await run('<svg><use href="sprite.svg#a"/></svg>', {
             "sprite.svg": [
                 "image/svg+xml",
-                '<svg><style>*{display:none}</style><g id="a" class="b" onload="x()" ONCLICK="x()"><style>@import "x"</style><script>x()</script><a href="javascript:x()"><path/></a><foreignObject><img src="x" onerror="x()"/></foreignObject><path d="&quot;>&lt;script>" fill="url(#own)"/></g></svg>',
+                '<svg><style>*{display:none}</style><g id="a" class="b" onload="x()" ONCLICK="x()"><title><image src="x"/></title><style>@import "x"</style><script>x()</script><a href="javascript:x()"><path/></a><foreignObject><img src="x" onerror="x()"/></foreignObject><path d="&quot;>&lt;script>" fill="url(#own)"/></g></svg>',
             ],
         });
 
         expect(html).toBe(
-            `<svg><use href="#inline-1-a"/></svg>${start}<g id="inline-1-a"><path d="&quot;>&lt;script>" fill="url(#inline-1-own)"></path></g></svg>`,
+            `<svg><use href="#inline-1-a"/></svg>${start}<g id="inline-1-a"><title><image></image></title><path d="&quot;>&lt;script>" fill="url(#inline-1-own)"></path></g></svg>`,
         );
     });
 

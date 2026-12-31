@@ -1,14 +1,15 @@
 import { Parser } from "htmlparser2";
 
-/** What draws something. Scripts, links and HTML do not work in a `<use>`. */
+/** What draws or names something. Scripts, links and HTML do not work in a `<use>`. */
 const DRAWING =
-    /^(?:animate(?:Motion|Transform)?|circle|clipPath|defs|ellipse|fe[A-Z]\w+|filter|g|image|line|linearGradient|marker|mask|mpath|path|pattern|polygon|polyline|radialGradient|rect|set|stop|svg|switch|symbol|text|textPath|tspan|use)$/u;
+    /^(?:animate(?:Motion|Transform)?|circle|clipPath|defs|desc|ellipse|fe[A-Z]\w+|filter|g|image|line|linearGradient|marker|mask|mpath|path|pattern|polygon|polyline|radialGradient|rect|set|stop|svg|switch|symbol|text|textPath|title|tspan|use)$/u;
 
 /**
  * Attributes to copy. Those for events do not work in a `<use>`, and a class
- * would get the styles of the page.
+ * would get the styles of the page. In a `<title>`, which is read as HTML, an
+ * `<image src>` would load something.
  */
-const ATTRIBUTE = /^(?!on|class$|xmlns)[a-z][\w:.-]*$/iu;
+const ATTRIBUTE = /^(?!on|class$|src|xmlns)[a-z][\w:.-]*$/iu;
 
 /** The addresses in an attribute: all of an `href`, or each `url()`. */
 const HREF = /^(?<start>\s*)(?<address>.*)$/su;
