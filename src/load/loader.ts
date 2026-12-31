@@ -194,16 +194,10 @@ export class Loader {
         if (this.#resources.size >= MAX_USES) throw new RangeError(TOO_LARGE);
         await this.#enter();
         try {
-            // Others may have loaded in the meantime.
-            this.#checkTotalSize();
             return await this.#load(address, kind);
         } finally {
             this.#leave();
         }
-    }
-
-    #checkTotalSize(): void {
-        if (this.#loaded > this.#maxTotalSize) throw new RangeError(TOO_LARGE);
     }
 
     async #load(address: URL, kind: ResourceKind | "page"): Promise<Resource> {
@@ -239,7 +233,10 @@ export class Loader {
             count: (size) => {
                 if (kind === "page") return;
                 this.#loaded += size;
-                this.#checkTotalSize();
+                if (this.#loaded > this.#maxTotalSize) {
+                    // Also ends what else is loading, or waits.
+                    this.#controller.abort(new RangeError(TOO_LARGE));
+                }
             },
             maxSize,
             signal,

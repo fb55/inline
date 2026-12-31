@@ -293,10 +293,11 @@ describe("loading", () => {
         ]);
     });
 
-    it("skips what still waits once there is too much", async () => {
+    it("stops once there is too much", async () => {
         expect.hasAssertions();
 
         let requests = 0;
+        const { promise } = Promise.withResolvers<undefined>();
         const { failures } = await run(
             Array.from({ length: 20 }, (_, index) => `<img src=${index}>`).join(
                 "",
@@ -305,7 +306,8 @@ describe("loading", () => {
             {
                 load() {
                     requests++;
-                    return new Response("four");
+                    // The first one never answers.
+                    return requests === 1 ? promise : new Response("four");
                 },
                 // Also counts what fails.
                 maxSize: 3,

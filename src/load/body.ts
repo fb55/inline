@@ -2,7 +2,7 @@
  * How to read a body.
  */
 export interface BodyOptions {
-    /** Called with the size of each part. May throw too. */
+    /** Called with the size of each part. */
     count?: ((size: number) => void) | undefined;
     /** The most bytes it may have. */
     maxSize: number;
