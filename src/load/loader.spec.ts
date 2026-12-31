@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { inline } from "../index.js";
 import { run } from "../test/run.js";
@@ -112,11 +115,17 @@ describe("loading", () => {
     it("reads only regular files of this machine", async () => {
         expect.hasAssertions();
 
+        const directory = mkdtempSync(`${tmpdir()}/inline-`);
+        onTestFinished(() => {
+            rmSync(directory, { recursive: true });
+        });
+        execFileSync("mkfifo", [`${directory}/pipe`]);
         const { failures } = await inline("file:///page.html", {
-            html: "<img src=/dev/zero><img src=//example.com/a.png>",
+            html: `<img src=/dev/zero><img src=${directory}/pipe><img src=//example.com/a.png>`,
         });
 
         expect(failures.map(({ error }) => error.message)).toStrictEqual([
+            "The address is not a file",
             "The address is not a file",
             "The file is not on this machine",
         ]);
