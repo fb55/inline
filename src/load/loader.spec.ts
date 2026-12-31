@@ -220,23 +220,29 @@ describe("loading", () => {
         expect.hasAssertions();
 
         const result = await run(
-            "<img src=4><img src=8><img src=4><img src=4><img src=2>",
+            "<img src=4><img src=8><img src=20><img src=4><img src=4><img src=4><img src=2>",
             {
                 2: ["", "22"],
+                20: (_request, response) => {
+                    // Refused before it counts toward the total.
+                    response.writeHead(200, { "content-length": 20 });
+                    response.end("2".repeat(20));
+                },
                 4: ["", "4444"],
                 8: (_request, response) => {
                     response.writeHead(200, { "content-encoding": "gzip" });
                     response.end(gzipSync("88888888"));
                 },
             },
-            { maxSize: 6, maxTotalSize: 10 },
+            { maxSize: 6, maxTotalSize: 14 },
         );
 
         expect(result.html).toBe(
-            '<img src="data:application/octet-stream,4444"><img src=8><img src="data:application/octet-stream,4444"><img src=4><img src="data:application/octet-stream,22">',
+            '<img src="data:application/octet-stream,4444"><img src=8><img src=20><img src="data:application/octet-stream,4444"><img src="data:application/octet-stream,4444"><img src=4><img src="data:application/octet-stream,22">',
         );
         expect(result.failures).toStrictEqual([
             "image 8: The file has more than 6 bytes",
+            "image 20: The file has more than 6 bytes",
             "image 4: The result would be too large",
         ]);
     });
@@ -278,6 +284,8 @@ describe("loading", () => {
                     requests++;
                     return new Response("four");
                 },
+                // Also counts what fails.
+                maxSize: 3,
                 maxTotalSize: 3,
             },
         );

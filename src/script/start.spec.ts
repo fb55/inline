@@ -5,6 +5,7 @@ import { addStart } from "./start.js";
 describe("the start of a script", () => {
     it.each([
         '"use strict"',
+        '"use strict"; /(?i:a)/',
         "'use strict';f()",
         '/**/ // "a"\n"use strict" // b\nf()',
         '"x" ; \'b\'\n"use strict"\n!f()',
