@@ -185,7 +185,7 @@ function inlineModule(tag: Tag, page: Page, address: URL): ContentRule {
 function moveScript(tag: Tag, page: Page, isModule: boolean): ContentRule {
     const loads = page.inlines("script");
     return (text) => {
-        // After any module or `import()`, Firefox ignores import maps.
+        // The import map has to come before a script that may use its names.
         if (
             loads &&
             !page.modules.isUsed &&
