@@ -28,6 +28,9 @@ export async function loadFile(
         const stats = await file.stat();
         // A device or pipe may never end.
         if (!stats.isFile()) throw new Error("The address is not a file");
+        if (stats.size > maxSize) {
+            throw new RangeError(`The file has more than ${maxSize} bytes`);
+        }
         return {
             ...parseMediaType(undefined, address),
             address,
