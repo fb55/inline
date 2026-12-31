@@ -49,6 +49,8 @@ For a file, use its address: `pathToFileURL("page.html")` from `node:url`.
 The same as a web `TransformStream`. It takes bytes or strings, and writes UTF-8:
 
 ```js
+import { InlineStream } from "inline";
+
 const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
