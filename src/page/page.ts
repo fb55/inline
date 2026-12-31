@@ -31,14 +31,17 @@ export class Page {
     readonly loader: Loader;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
-    /** The `<picture>` around each open `<template>`. */
-    readonly templates: Page["picture"][] = [];
+    /** How many `<template>` elements are open. */
+    templates = 0;
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     /** Keep every image of a `srcset`, not just the largest. */
     readonly keepsAllSizes: boolean;
-    /** The open `<picture>`, and whether every browser has found its image. */
-    picture: { isDecided: boolean } | undefined;
+    /**
+     * The open elements. For a `<picture>`, whether every browser has found
+     * its image.
+     */
+    readonly parents: ({ isDecided: boolean } | undefined)[] = [];
     readonly #address: URL;
     /** The address of the first `<base>`. */
     #base: URL | undefined;

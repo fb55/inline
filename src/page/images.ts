@@ -131,22 +131,12 @@ function inlineSet(
  */
 export function inlineImage(tag: Tag, page: Page): Pending | undefined {
     // Browsers show an earlier `<source>`.
-    if (page.picture?.isDecided === true) return undefined;
+    if (page.parents.at(-1)?.isDecided === true) return undefined;
     if (tag.get("srcset") !== undefined) {
         return inlineSet(tag, findCandidates(tag), page);
     }
     inlineAttribute(tag, page, { name: "src" });
     return undefined;
-}
-
-/**
- * Note that a `<picture>` starts.
- *
- * @param _tag - The tag.
- * @param page - The page.
- */
-export function startPicture(_tag: Tag, page: Page): undefined {
-    page.picture = { isDecided: false };
 }
 
 /**
@@ -157,7 +147,7 @@ export function startPicture(_tag: Tag, page: Page): undefined {
  * @returns What to write, or `undefined` to write the tag.
  */
 export function inlineSource(tag: Tag, page: Page): Pending | undefined {
-    const { picture } = page;
+    const picture = page.parents.at(-1);
     if (!picture) {
         inlineAttribute(tag, page, { kind: "media", name: "src" });
         return undefined;
