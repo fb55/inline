@@ -8,7 +8,6 @@ import {
     inlineMedia,
     inlineSource,
     inlineSvgImage,
-    startPicture,
 } from "./images.js";
 import type { Piece } from "./output.js";
 import type { Page, Rule } from "./page.js";
@@ -87,7 +86,7 @@ function inlineLink(tag: Tag, page: Page): Piece | undefined {
  */
 function followBase(tag: Tag, page: Page): string | undefined {
     // What is in a template is not part of the page yet.
-    if (page.templates.length > 0) return undefined;
+    if (page.templates > 0) return undefined;
     const href = tag.get("href");
     if (href === undefined) return undefined;
     page.setBase(href);
@@ -123,8 +122,7 @@ function moveFrame(tag: Tag, page: Page): undefined {
  * @param page - The page.
  */
 function startTemplate(_tag: Tag, page: Page): undefined {
-    page.templates.push(page.picture);
-    page.picture = undefined;
+    page.templates += 1;
 }
 
 /**
@@ -211,7 +209,6 @@ export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["input", inlineImageButton],
     ["link", inlineLink],
     ["meta", changeMeta],
-    ["picture", startPicture],
     ["script", inlineScript],
     ["source", inlineSource],
     ["style", rewriteStyle],

@@ -58,9 +58,9 @@ export class PageRewriter {
                 this.#attribute(name, value);
             },
             onclosetag: (name) => {
-                if (name === "picture") this.#page.picture = undefined;
+                this.#page.parents.pop();
                 if (name === "template" && !this.#parser.isInForeignContext()) {
-                    this.#page.picture = this.#page.templates.pop();
+                    this.#page.templates -= 1;
                 }
                 this.#closeTag();
             },
@@ -69,13 +69,11 @@ export class PageRewriter {
             },
             onopentag: (name, _attributes, isImplied) => {
                 if (!isImplied) this.#openTag(name);
+                this.#page.parents.push(
+                    name === "picture" ? { isDecided: false } : undefined,
+                );
             },
-            onopentagname: (name) => {
-                const { picture } = this.#page;
-                // An `<img>` in another element does not follow the `<source>`.
-                if (picture && !["img", "source"].includes(name)) {
-                    picture.isDecided = false;
-                }
+            onopentagname: () => {
                 this.#attributes.clear();
                 this.#nameEnd = this.#parser.endIndex;
                 this.#attributesEnd = this.#nameEnd;

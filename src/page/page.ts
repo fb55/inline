@@ -35,8 +35,8 @@ export class Page {
     readonly loader: Loader;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
-    /** The `<picture>` around each open `<template>`. */
-    readonly templates: Page["picture"][] = [];
+    /** How many `<template>` elements are open. */
+    templates = 0;
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     /** Whether links get full addresses, because the page is moved. */
@@ -49,8 +49,11 @@ export class Page {
     readonly removedPolicies: string[] = [];
     /** Whether a style of the page gets another text. */
     changesText = false;
-    /** The open `<picture>`, and whether every browser has found its image. */
-    picture: { isDecided: boolean } | undefined;
+    /**
+     * The open elements. For a `<picture>`, whether every browser has found
+     * its image.
+     */
+    readonly parents: ({ isDecided: boolean } | undefined)[] = [];
     /** Settles at the end of the page. */
     readonly end: Promise<undefined>;
     /** Say that the page ends. */
