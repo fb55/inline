@@ -39,8 +39,8 @@ export class Page {
     readonly origin: string;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
-    /** The open `<template>` elements, with the `<picture>` around each. */
-    readonly templates: { isInert: boolean; picture: Page["picture"] }[] = [];
+    /** The open `<template>` elements, and whether each is inert. */
+    readonly templates: boolean[] = [];
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     readonly modules: Modules = new Modules(this);
@@ -60,8 +60,11 @@ export class Page {
     readonly removedPolicies: string[] = [];
     /** Whether a script or style of the page gets another text. */
     changesText = false;
-    /** The open `<picture>`, and whether every browser has found its image. */
-    picture: { isDecided: boolean } | undefined;
+    /**
+     * The open elements. For a `<picture>`, whether every browser has found
+     * its image.
+     */
+    readonly parents: ({ isDecided: boolean } | undefined)[] = [];
     /** Settles at the end of the page. */
     readonly end: Promise<undefined>;
     /** Say that the page ends. */
@@ -132,7 +135,7 @@ export class Page {
      * @returns Whether such a template is open.
      */
     get isInert(): boolean {
-        return this.templates.at(-1)?.isInert === true;
+        return this.templates.at(-1) === true;
     }
 
     /**

@@ -59,6 +59,7 @@ export class Inliner {
      * @yields The text.
      */
     async *read(): AsyncGenerator<string, void, undefined> {
+        this.#signal?.throwIfAborted();
         for await (const text of this.#rewriter.output.read()) {
             // Loading ends early when it is aborted.
             this.#signal?.throwIfAborted();
