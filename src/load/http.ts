@@ -136,7 +136,8 @@ export async function loadHttp(
             const type = headers["content-type"];
             return {
                 ...parseMediaType(
-                    Array.isArray(type) ? type[0] : type,
+                    // Browsers go by the last of several.
+                    Array.isArray(type) ? type.at(-1) : type,
                     current,
                 ),
                 address: current,
