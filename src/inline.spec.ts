@@ -434,6 +434,18 @@ describe("the stream", () => {
         );
     });
 
+    it("uses the encoding that a string before the bytes declares", async () => {
+        expect.hasAssertions();
+
+        const stream = new InlineStream("https://example.com/");
+        const parts = ["<meta charset=utf-8>", Buffer.from("<p>\u00E9</p>")];
+        const result = ReadableStream.from(parts).pipeThrough(stream);
+
+        await expect(new Response(result).text()).resolves.toBe(
+            "<meta charset=utf-8><p>\u00E9</p>",
+        );
+    });
+
     it("lets the caller use a buffer again", async () => {
         expect.hasAssertions();
 
