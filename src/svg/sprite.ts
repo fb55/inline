@@ -6,10 +6,9 @@ const DRAWING =
 
 /**
  * Attributes to copy. Those for events do not work in a `<use>`, and a class
- * would get the styles of the page. In a `<title>`, which is read as HTML, an
- * `<image src>` would load something.
+ * would get the styles of the page.
  */
-const ATTRIBUTE = /^(?!on|class$|src|xmlns)[a-z][\w:.-]*$/iu;
+const ATTRIBUTE = /^(?!on|class$|xmlns)[a-z][\w:.-]*$/iu;
 
 /** The addresses in an attribute: all of an `href`, or each `url()`. */
 const HREF = /^(?<start>\s*)(?<address>.*)$/su;
@@ -64,6 +63,8 @@ export class Sprite {
         const open: SpriteElement[] = [];
         /** How many elements are open that are left out. */
         let skipped = 0;
+        /** In a `<title>` or `<desc>`. The page reads both as HTML: only text. */
+        let isName = false;
         const parser = new Parser(
             {
                 onclosetag: (name) => {
@@ -71,21 +72,25 @@ export class Sprite {
                         skipped--;
                         return;
                     }
+                    isName = false;
                     this.#text += `</${name}>`;
                     const element = open.pop();
                     if (element) element.end = this.#text.length;
                 },
                 onopentag: (name, attributes) => {
-                    if (skipped > 0 || !DRAWING.test(name)) {
+                    if (skipped > 0 || isName || !DRAWING.test(name)) {
                         skipped++;
                         return;
                     }
+                    isName = name === "title" || name === "desc";
                     const element = this.#addElement(name, attributes);
                     open.at(-1)?.children.push(element);
                     open.push(element);
                 },
                 ontext: (text) => {
-                    if (skipped === 0) this.#text += escapeText(text);
+                    if (skipped === 0 || isName) {
+                        this.#text += escapeText(text);
+                    }
                 },
             },
             { xmlMode: true },

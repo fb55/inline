@@ -33,12 +33,12 @@ describe("elements of other SVG images", () => {
         const { html } = await run('<svg><use href="sprite.svg#a"/></svg>', {
             "sprite.svg": [
                 "image/svg+xml",
-                '<svg><style>*{display:none}</style><g id="a" class="b" onload="x()" ONCLICK="x()"><title><image src="x"/></title><style>@import "x"</style><script>x()</script><a href="javascript:x()"><path/></a><foreignObject><img src="x" onerror="x()"/></foreignObject><path d="&quot;>&lt;script>" fill="url(#own)"/></g></svg>',
+                '<svg><style>*{display:none}</style><g id="a" class="b" onload="x()" ONCLICK="x()"><title>A <b><image src="x"/>&lt;b></b></title><style>@import "x"</style><script>x()</script><a href="javascript:x()"><path/></a><foreignObject><img src="x" onerror="x()"/></foreignObject><path d="&quot;>&lt;script>" fill="url(#own)"/></g></svg>',
             ],
         });
 
         expect(html).toBe(
-            `<svg><use href="#inline-1-a"/></svg>${start}<g id="inline-1-a"><title><image></image></title><path d="&quot;>&lt;script>" fill="url(#inline-1-own)"></path></g></svg>`,
+            `<svg><use href="#inline-1-a"/></svg>${start}<g id="inline-1-a"><title>A &lt;b></title><path d="&quot;>&lt;script>" fill="url(#inline-1-own)"></path></g></svg>`,
         );
     });
 
