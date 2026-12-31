@@ -68,13 +68,13 @@ describe("elements of other SVG images", () => {
         expect.hasAssertions();
 
         const page =
-            '<svg><use href="sprite.svg#x"/><use href="sprite.svg#y"/><use href="http://b.test/s.svg#a"/><use href="missing.svg#a"/><use href="files.svg#a"/></svg>';
+            '<svg><use href="sprite.svg#x"/><use href="sprite.svg#y"/><use href="http://b.test/s.svg#a"/><use href="missing.svg#a"/><use href="files.svg#a"/></svg><template><svg><use href="sprite.svg#a"/></svg></template>';
         const { failures, html } = await run(page, {
             "files.svg": [
                 "image/svg+xml",
                 '<svg><image id="a" href="a.png"/></svg>',
             ],
-            "sprite.svg": ["image/svg+xml", "<svg/>"],
+            "sprite.svg": ["image/svg+xml", '<svg><g id="a"/></svg>'],
         });
 
         expect(html).toBe(page);
