@@ -161,16 +161,18 @@ describe("inline", () => {
     it("checks integrity attributes", async () => {
         expect.hasAssertions();
 
-        const right = `sha256-${createHash("sha256").update(files["style.css"][1]).digest("base64")}`;
+        const hash = createHash("sha256").update(files["style.css"][1]);
+        const right = `sha256-${hash.copy().digest("base64")}`;
+        const unpadded = `sha256-${hash.digest("base64url")}`;
         const result = await run(
-            `<link rel=stylesheet integrity="sha256-wrong ${right}" href=style.css crossorigin><script src=script.js integrity=sha384-AAAA></script>`,
+            `<link rel=stylesheet integrity="sha256-wrong ${right}" href=style.css crossorigin><link rel=stylesheet integrity=${unpadded} href=style.css><script src=script.js integrity=sha384-AAAA></script>`,
         );
 
         expect(result.failures).toStrictEqual([
             "script script.js: The resource does not match its integrity attribute",
         ]);
         expect(result.html).toBe(
-            "<style>p { color: red; }</style><script src=script.js integrity=sha384-AAAA></script>",
+            "<style>p { color: red; }</style><style>p { color: red; }</style><script src=script.js integrity=sha384-AAAA></script>",
         );
     });
 
