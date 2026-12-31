@@ -89,13 +89,13 @@ describe("modules", () => {
         expect.hasAssertions();
 
         const { html } = await run(
-            '<script type=importmap>{"imports":{"a":"./a.js","b/":"/b/"},"scopes":{"/b/":{"a":"/c.js"}}}</script><script type=module>import "a"; import "b/x.js"; import "unknown";</script>',
+            '<script type=importmap>{"imports":{"a":"./a.js","b/":"/b/"},"scopes":{"/b/":{"a":"/c.js"}}}</script><script type=module>import "a"; import "b/x.js"; import "b/../c.js"; import "unknown";</script>',
             scripts(["a.js", "1"], ["b/x.js", 'import "a"'], ["c.js", "3"]),
             { absoluteLinks: true },
         );
 
         expect(html).toBe(
-            `<script type="importmap">{"imports":{"a":"data:text/javascript,export*from%22http://site/a.js%22;","b/":"http://site/b/","http://site/a.js":"data:text/javascript,1","http://site/b/x.js":"data:text/javascript,import %22http://site/c.js%22","http://site/c.js":"data:text/javascript,3"},"scopes":{"http://site/b/":{"a":"data:text/javascript,export*from%22http://site/c.js%22;"}}}</script><script type=module>import "http://site/a.js"; import "http://site/b/x.js"; import "unknown";</script>`,
+            `<script type="importmap">{"imports":{"a":"data:text/javascript,export*from%22http://site/a.js%22;","b/":"http://site/b/","http://site/a.js":"data:text/javascript,1","http://site/b/x.js":"data:text/javascript,import %22http://site/c.js%22","http://site/c.js":"data:text/javascript,3"},"scopes":{"http://site/b/":{"a":"data:text/javascript,export*from%22http://site/c.js%22;"}}}</script><script type=module>import "http://site/a.js"; import "http://site/b/x.js"; import "b/../c.js"; import "unknown";</script>`,
         );
     });
 
@@ -229,6 +229,23 @@ describe("modules", () => {
             "script missing.js: The server answered 404 (Not Found)",
             "script text.js: The type of the module is text/plain",
         ]);
+    });
+
+    it("need a type if a server sends them", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await run(
+            "<script type=module src=a.js></script><script type=module src=b></script>",
+            { "a.js": ["", "1"] },
+            {
+                load: ({ pathname }) =>
+                    pathname === "/b"
+                        ? new Response(Buffer.from("2"))
+                        : undefined,
+            },
+        );
+
+        expect(failures).toStrictEqual(["script a.js: The module has no type"]);
     });
 
     it("are apart even if they have the same text", async () => {

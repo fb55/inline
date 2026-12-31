@@ -76,8 +76,11 @@ function find(name: string, addresses: Addresses): URL | null | undefined {
         if (isLonger && key.endsWith("/") && name.startsWith(key)) prefix = key;
     }
     if (prefix === undefined) return undefined;
-    const directory = addresses.get(prefix) ?? null;
-    return directory && URL.parse(name.slice(prefix.length), directory);
+    const directory = addresses.get(prefix);
+    if (!directory) return null;
+    const address = URL.parse(name.slice(prefix.length), directory);
+    // Browsers block what leads out of the directory.
+    return address?.href.startsWith(directory.href) === true ? address : null;
 }
 
 /**
