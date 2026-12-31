@@ -304,13 +304,19 @@ export class Loader {
         response: Response,
         signal: AbortSignal,
     ): Promise<Resource> {
-        const address = response.url === "" ? requested : new URL(response.url);
+        // One that the caller made has no address, and may have no type.
+        const isMade = response.url === "";
+        const address = isMade ? requested : new URL(response.url);
         if (!response.ok) {
             await response.body?.cancel();
             throw new Error(`The loader answered ${response.status}`);
         }
         return {
-            ...parseMediaType(response.headers.get("content-type"), address),
+            ...parseMediaType(
+                response.headers.get("content-type") ??
+                    (isMade ? undefined : ""),
+                address,
+            ),
             address,
             body: await readBody(
                 // Cancels the body once nothing waits for it any more.

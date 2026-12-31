@@ -231,6 +231,23 @@ describe("modules", () => {
         ]);
     });
 
+    it("need a type if a server sends them", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await run(
+            "<script type=module src=a.js></script><script type=module src=b></script>",
+            { "a.js": ["", "1"] },
+            {
+                load: ({ pathname }) =>
+                    pathname === "/b"
+                        ? new Response(Buffer.from("2"))
+                        : undefined,
+            },
+        );
+
+        expect(failures).toStrictEqual(["script a.js: The module has no type"]);
+    });
+
     it("are apart even if they have the same text", async () => {
         expect.hasAssertions();
 

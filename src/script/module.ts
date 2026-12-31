@@ -12,7 +12,9 @@ import { hasDefault } from "./imports.js";
  * @param module - The response.
  * @param isJson - Whether it is imported as JSON.
  */
-function checkModule({ essence }: Resource, isJson: boolean): void {
+function checkModule({ essence, isMissing }: Resource, isJson: boolean): void {
+    // Unlike other scripts, browsers do not run a module without a type.
+    if (isMissing) throw new TypeError("The module has no type");
     const isRight = isJson
         ? /^(?:application|text)\/json$|\+json$/u.test(essence)
         : isJavaScript(essence);
