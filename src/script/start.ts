@@ -1,27 +1,32 @@
-import { Script } from "node:vm";
+/** What a script can have at its start: strings, and what may be around them. */
+const TOKEN =
+    /"[^\n\r"\\]*(?:\\(?:\r\n|[^])[^\n\r"\\]*)*?"|'[^\n\r'\\]*(?:\\(?:\r\n|[^])[^\n\r'\\]*)*?'|;|\s+|\/\/.*|\/\*[^]*?\*\/|^#!.*/guy;
+
+/** What makes a string before it part of a longer expression. */
+const OPERATOR =
+    /[%&(*,./<=>?[^`|]|!=|\+(?!\+)|-(?!-)|in(?:stanceof)?(?![\w$])/uy;
 
 /**
- * Tell if a classic script has no syntax errors. Nothing in it runs.
- *
- * @param code - The script.
- * @returns Whether it could run.
- */
-function canParse(code: string): boolean {
-    try {
-        return Boolean(new Script(code));
-    } catch {
-        return false;
-    }
-}
-
-/**
- * Tell if a script turns strict mode on. There, `with` is a syntax error.
+ * Tell if a script turns strict mode on: `"use strict"` is among the strings
+ * it starts with, and not part of a longer expression.
  *
  * @param code - The script.
  * @returns Whether it does.
  */
 function isStrict(code: string): boolean {
-    return !canParse(`${code}\n;with({});`) && canParse(code);
+    let string: string | undefined;
+    let end = 0;
+    for (const { 0: token, index } of code.matchAll(TOKEN)) {
+        if (/^["';]/u.test(token)) {
+            if (string === "use strict") return true;
+            // An empty statement ends the strings.
+            if (token === ";" && string === undefined) return false;
+            string = token === ";" ? undefined : token.slice(1, -1);
+        }
+        end = index + token.length;
+    }
+    OPERATOR.lastIndex = end;
+    return string === "use strict" && !OPERATOR.test(code);
 }
 
 /**
