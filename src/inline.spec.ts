@@ -208,7 +208,11 @@ describe("inline", () => {
                     Buffer.from('@charset "windows-1251";\u00E9', "latin1"),
                 ],
                 "bom.js": ["text/javascript", "\uFEFF'\u00E9'"],
-                "header.js": ["text/javascript; charset=windows-1251", latin1],
+                "header.js": (_request, response) => {
+                    const type = "text/javascript; charset=windows-1251";
+                    response.setHeader("content-type", ["text/html", type]);
+                    response.end(latin1);
+                },
                 "page.js": ["text/javascript", latin1],
             },
         );
@@ -227,7 +231,7 @@ describe("inline", () => {
             "<!doctype html>\n<html><p>a": `<!doctype html>\n<html><meta charset="utf-8"><p>a`,
             "<head><title>a</title><meta charset=UTF-8>":
                 "<head><title>a</title><meta charset=UTF-8>",
-            [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
+            [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
         const results = await Promise.all(
