@@ -15,7 +15,7 @@ const { html, failures } = await inline("https://example.com/");
 await writeFile("example.html", html);
 ```
 
-What is inside works without a network. Frames, audio and video (unless you ask for them), what scripts load while they run, and what `failures` lists still need one. `inline` changes only the tags that load or link to something, and copies the rest of the page as it is. It needs Node.js 22.19 or later, and no browser.
+What is inside works without a network. Frames, audio and video (unless you ask for them), what scripts load while they run, and what `failures` lists still need one. `inline` changes the tags that load or link to something, declares UTF-8 and drops a policy that would block what is inside; the rest of the page is copied as it is. It needs Node.js 22.19 or later, and no browser.
 
 ## Command
 
@@ -24,7 +24,7 @@ npm install --global inline
 inline https://example.com/ -o example.html
 ```
 
-It takes an address or the path of a file, and writes to the standard output without `-o`. What could not be loaded is listed on the standard error; with `--strict`, that is an error. If you save a page from a file in another directory, `--absolute-links` keeps its links to the files next to it. `inline --help` lists the other options.
+It takes an address or the path of a file, and writes to the standard output without `-o`. What could not be loaded is listed on the standard error; with `--strict`, that is an error. Content security policies that were removed are listed there too; `--keep-policies` keeps them. If you save a page from a file in another directory, `--absolute-links` keeps its links to the files next to it. `inline --help` lists the other options. A page that is a file can bring in every file you can read, so only pass files you trust.
 
 ## API
 
@@ -34,6 +34,7 @@ Loads a page, by its `http:`, `https:` or `file:` address, and returns a promise
 
 - `html`: the page. Write it as UTF-8; a `<meta charset>` that says something else is changed.
 - `failures`: what could not be loaded, each with its `address`, `kind` and `error`. These resources are still links in the page.
+- `removedPolicies`: the text of each content security policy that was removed.
 
 If you have the page already, pass it as `html`. The address is then only what relative addresses resolve against:
 
@@ -48,52 +49,58 @@ For a file, use its address: `pathToFileURL("page.html")` from `node:url`.
 The same as a web `TransformStream`. It takes bytes or strings, and writes UTF-8:
 
 ```js
+import { InlineStream } from "inline";
+
 const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
 
-`failures` is a property of the stream. If the page has modules, everything after the first one waits for the end of the page, because the import map has to come before it. After a content security policy in a `<meta>`, it does too.
+`failures` and `removedPolicies` are properties of the stream. The import map has to come before the first script that may need it, so the stream holds output from the first such script `inline` recognizes, or from its enclosing `<template>`, until the end of the page. A module whose `src` is already a `data:` URL can pass through earlier, even when it imports nothing. A classic script in which `inline` finds an `import()`, or which it can't read, counts too, unless it is external and has `defer` without `async`, or is in a plain `<template>`. After a content security policy in a `<meta>`, it does too, unless you set `keepPolicies`. Before the first such script, each `<template>` waits for its own end, so a page in one big shadow root comes all at once.
 
 ### Options
 
-| Option          | Default               |                                                                                                                                                                                                  |
-| --------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `html`          |                       | The page, as a string or bytes. Only for `inline`.                                                                                                                                               |
-| `charset`       |                       | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do.                                  |
-| `kinds`         | all but `"media"`     | What to inline: `"font"`, `"image"`, `"media"` (audio and video), `"script"`, `"style"`.                                                                                                         |
-| `srcset`        | `"largest"`           | Which images of a `srcset` to inline: `"largest"` for the one with the largest width or density, or `"all"`.                                                                                     |
-| `absoluteLinks` | but for `file:` pages | Whether links that stay in the page become full addresses.                                                                                                                                       |
-| `allow`         | everything            | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
-| `files`         | for `file:` pages     | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
-| `load`          |                       | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
-| `maxSize`       | 100 MiB               | The most bytes a resource may have, after decompression.                                                                                                                                         |
-| `maxTotalSize`  | 256 MiB               | The most bytes all resources may have together, counting each use.                                                                                                                               |
-| `strict`        | `false`               | Reject if a resource cannot be inlined, instead of leaving a link.                                                                                                                               |
-| `timeout`       | `30_000`              | The milliseconds a resource may take.                                                                                                                                                            |
-| `signal`        |                       | An `AbortSignal`. When it aborts, inline stops loading and rejects.                                                                                                                              |
-| `dispatcher`    | undici's global one   | An [undici](https://undici.nodejs.org) dispatcher, for example a `ProxyAgent`.                                                                                                                   |
+| Option          | Default                               |                                                                                                                                                                                                  |
+| --------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `html`          |                                       | The page, as a string or bytes. Only for `inline`.                                                                                                                                               |
+| `charset`       |                                       | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do.                                  |
+| `kinds`         | all but `"media"`                     | What to inline: `"font"`, `"image"`, `"media"` (audio, video and `<track>`), `"script"`, `"style"`.                                                                                              |
+| `srcset`        | `"largest"`                           | Which images of a `srcset` to inline: `"largest"` for the one with the largest width or density, or `"all"`.                                                                                     |
+| `absoluteLinks` | `true`, but `false` for `file:` pages | Whether links that stay in the page become full addresses.                                                                                                                                       |
+| `keepPolicies`  | `false`                               | Whether each content security policy in a `<meta>` stays, also if it blocks what is inlined.                                                                                                     |
+| `allow`         | everything                            | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
+| `files`         | for `file:` pages                     | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
+| `load`          |                                       | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
+| `maxSize`       | 100 MiB                               | The most bytes a resource may have, after decompression.                                                                                                                                         |
+| `maxTotalSize`  | 256 MiB                               | The most bytes all resources may have together, counting each use.                                                                                                                               |
+| `strict`        | `false`                               | Reject if a resource cannot be inlined, instead of leaving a link.                                                                                                                               |
+| `timeout`       | `30_000`                              | The milliseconds a resource may take.                                                                                                                                                            |
+| `signal`        |                                       | An `AbortSignal`. When it aborts, inline stops loading and rejects. To end a stream that waits for input, give it to `pipeThrough` too.                                                          |
+| `dispatcher`    | undici's global one                   | An [undici](https://undici.nodejs.org) dispatcher, for example a `ProxyAgent`.                                                                                                                   |
 
 ## What happens to what
 
-- **Scripts** become the text of their element. With `defer` or `async`, which have no effect on text, the script becomes a `data:` address instead, so it still runs at the same time. Text that contains `</script` does so too. `document.currentScript.src` stays the address the script came from.
-- **Modules** go into one import map before the first script that imports something, each as a `data:` address, with everything they import by a written-out address. They run once each, in the same order, and `import.meta.url` stays the address they came from. The address of an `import()` that is put together while the script runs stays as it is; a relative one can fail inside an inlined module.
+- **Scripts** become the text of their element. With `defer`, `async` or `onload`, which have no effect on text, the script becomes a `data:` address instead, so it still runs at the same time. Text that contains `</script` does so too. `document.currentScript.src` stays the address the script came from.
+- **Modules** go into one import map before the first module or importer that `inline` recognizes, or before its enclosing `<template>`, each as a `data:` address, with everything they import by a written-out address. They run once each, in the same order, and `import.meta.url` stays the address they came from; in a page that is a file, it moves with the result. Only a function that a cycle of imports calls before its module has run sees a `data:` address. The address of an `import()` that is put together while the script runs stays as it is; a relative one can fail inside an inlined script. An `import()` made from a string, as with `new Function()`, or in a script whose address was already a `data:` one, can run before the import map; a later module with the same address can then fail offline, too. In Firefox, a module whose address was already a `data:` one is enough for that, even if it imports nothing. Inside a module, `import.meta.resolve` can fail too, and such an `import()` of a name ignores the scopes of the import map, so it can load another version or fail. If the import map of the page changes an address twice, an `import()` in an external classic script may load the wrong file.
 - **Stylesheets** become `<style>` elements and keep their `media`. Alternate and disabled stylesheets stay `<link>` elements with a `data:` address.
 - **`@import`** gets the stylesheet as a `data:` address. Its `layer`, `supports` and media list stay as they are.
-- **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet. If a font comes in several formats, only those up to the first that every current browser reads are inlined.
+- **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
 - **`<use>`** of an element in another SVG file gets a copy of that element, with all it refers to, at the end of the page, as browsers don't accept `data:` addresses there. Like browsers, inline only takes files from the origin of the page.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
-- **Preloads** of what is inlined go, unless they have an `onload` that turns them into a stylesheet.
-- A **content security policy** in a `<meta>` goes if something is inlined, as it allows the places that the page loaded from, not the page itself. If you need one, send it with the result.
-- **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. In a page that is a file, links stay relative; `absoluteLinks` changes that.
+- **Preloads** of what is inlined go, unless they have an `onload` or `onerror`, which may do more. Those stay and get their file, except with an `imagesrcset`, which stays links.
+- A **content security policy** in a `<meta>` goes if something is inlined or a script or style of the page changes, as it allows the places that the page loaded from, not the page itself. `removedPolicies` lists it, so that you can send one that fits the result. With `keepPolicies`, it stays; this suits one that only limits connections, for example.
+- **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. The text of a frame, in `srcdoc`, gets one of its own. Forms without an address send their data to that of the page. In a page that is a file, links stay relative, except to another drive and in a stylesheet that becomes a `data:` address; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
 
 ## What it leaves out
 
 - inline does not run the scripts of a page. It follows the imports of modules, but whatever else scripts load while they run stays on the web: data, chunks of classic bundles, images in attributes such as `data-src`. To save such a page as it looks after its scripts ran, use a tool with a browser, for example [SingleFile](https://github.com/gildas-lormeau/single-file-cli).
 - Pages in an `<iframe>` or `<object>` stay links, and links in a `srcdoc` stay as they are.
+- In an `<svg>` of the page, attributes such as `fill` and `filter` keep the addresses of other files; in its styles, such files are inlined. An SVG file is copied as it is.
+- A `<base>` counts only for what follows it. HTML asks for it before everything with an address.
+- A `<template>` with an import map of its own can still need the network once a script clones it.
 - An image that the page uses several times is in the result several times.
 - It does not minify anything, and it reads HTML, not XHTML.
 
@@ -159,7 +166,7 @@ const dispatcher = new Agent({
     },
 });
 
-const { html } = await inline(address, { dispatcher });
+const { html } = await inline("https://example.com/", { dispatcher });
 ```
 
 - Scripts of the page end up in the result. Show it on an origin of its own, or leave `"script"` out of `kinds` and remove the scripts the page has.

@@ -1,5 +1,6 @@
 import type { ResourceKind } from "../options.js";
 import {
+    inlineAttribute,
     inlineBackground,
     inlineIcon,
     inlineImage,
@@ -11,9 +12,8 @@ import {
     startPicture,
 } from "./images.js";
 import type { Piece } from "./output.js";
-import type { Page } from "./page.js";
-import type { Rule } from "./rule.js";
-import { inlineScript } from "./script.js";
+import type { Page, Rule } from "./page.js";
+import { inlineScript, inlineScriptPreload } from "./script.js";
 import { inlineStylesheet, rewriteStyle } from "./style.js";
 import type { Tag } from "./tag.js";
 
@@ -30,6 +30,9 @@ const PRELOADED: ReadonlyMap<string | undefined, ResourceKind> = new Map([
 
 /** The words of a `rel` that ask for something early. */
 const PRELOADS = new Set(["", "modulepreload", "preload"]);
+
+/** Attributes with code to run once a file is there, or is not. */
+const HANDLERS = ["onload", "onerror"];
 
 /**
  * Drop a preload of something that the page has inside. What else the element
@@ -56,14 +59,26 @@ function dropPreload(tag: Tag, page: Page): Piece | undefined {
 function inlineLink(tag: Tag, page: Page): Piece | undefined {
     const { relations } = tag;
     if (relations.includes("stylesheet")) return inlineStylesheet(tag, page);
-    if (relations.includes("modulepreload") && page.inlines("script")) {
-        return dropPreload(tag, page);
+    let kind: ResourceKind | undefined;
+    if (relations.includes("modulepreload")) {
+        kind = "script";
+    } else if (relations.includes("preload")) {
+        kind = PRELOADED.get(tag.get("as")?.toLowerCase());
     }
-    const kind = PRELOADED.get(tag.get("as")?.toLowerCase());
-    if (relations.includes("preload") && kind && page.inlines(kind)) {
-        if (tag.get("onload") === undefined) return dropPreload(tag, page);
-        // `onload` often turns the preload into a stylesheet.
+    if (kind && page.inlines(kind)) {
+        // Its handlers may do more, such as turn it into a stylesheet.
+        if (!HANDLERS.some((name) => tag.get(name) !== undefined)) {
+            return dropPreload(tag, page);
+        }
         if (kind === "style") return inlineStylesheet(tag, page);
+        if (relations.includes("preload") && kind === "script") {
+            return inlineScriptPreload(tag, page);
+        }
+        // With a set of images, browsers ignore `href`. The set stays links.
+        if ((tag.get("imagesrcset") ?? "") === "") {
+            inlineAttribute(tag, page, { kind, name: "href" });
+        }
+        return undefined;
     }
     return inlineIcon(tag, page);
 }
@@ -77,6 +92,8 @@ function inlineLink(tag: Tag, page: Page): Piece | undefined {
  * @returns The tag without the address, or `undefined` to leave it.
  */
 function followBase(tag: Tag, page: Page): string | undefined {
+    // What is in a template is not part of the page yet.
+    if (page.templates.length > 0) return undefined;
     const href = tag.get("href");
     if (href === undefined) return undefined;
     page.setBase(href);
@@ -84,6 +101,39 @@ function followBase(tag: Tag, page: Page): string | undefined {
     return tag.get("target") === undefined
         ? ""
         : tag.print({ href: undefined });
+}
+
+/**
+ * Give the text of a frame the `<base>` that it takes from the page.
+ *
+ * @param tag - The `<iframe>`.
+ * @param page - The page.
+ */
+function moveFrame(tag: Tag, page: Page): undefined {
+    const text = tag.get("srcdoc");
+    if (
+        !page.movesLinks ||
+        text === undefined ||
+        /<base\s[^<>]*href/iu.test(text)
+    ) {
+        return;
+    }
+    const href = page.base.href.replaceAll("&", "&amp;");
+    tag.replace("srcdoc", `<base href="${href}">${text}`);
+}
+
+/**
+ * Note that a `<template>` starts.
+ *
+ * @param tag - The tag.
+ * @param page - The page.
+ */
+function startTemplate(tag: Tag, page: Page): undefined {
+    const isInert =
+        page.isInert ||
+        !/^(?:closed|open)$/iu.test(tag.get("shadowrootmode") ?? "");
+    page.templates.push({ isInert, picture: page.picture });
+    page.picture = undefined;
 }
 
 /**
@@ -97,7 +147,7 @@ export function declaresCharset(tag: Tag): boolean {
         tag.name === "meta" &&
         (tag.get("charset") !== undefined ||
             (tag.get("http-equiv")?.toLowerCase() === "content-type" &&
-                tag.get("content")?.includes("charset") === true))
+                /charset/iu.test(tag.get("content") ?? "")))
     );
 }
 
@@ -118,7 +168,9 @@ function changeCharset(tag: Tag): undefined {
 
 /**
  * Drop a content security policy once something is inlined. It allows the
- * places that the page loaded from, not the page itself.
+ * places that the page loaded from, not the page itself. It may also name the
+ * scripts and styles of the page by their hashes. The caller finds it on a
+ * list.
  *
  * @param tag - The `<meta>`.
  * @param page - The page.
@@ -130,10 +182,17 @@ function dropPolicy(tag: Tag, page: Page): Piece {
     /** Wait for the first resource, if there is any. */
     async function wait(): Promise<void> {
         await page.end;
-        isStale = await page.loader.hasResources();
+        isStale = page.changesText || (await page.loader.hasResources());
     }
 
-    return { ready: wait(), render: () => (isStale ? "" : tag.print()) };
+    return {
+        ready: wait(),
+        render() {
+            if (!isStale) return tag.print();
+            page.removedPolicies.push(tag.get("content") ?? "");
+            return "";
+        },
+    };
 }
 
 /**
@@ -145,7 +204,9 @@ function dropPolicy(tag: Tag, page: Page): Piece {
  */
 function changeMeta(tag: Tag, page: Page): Piece | undefined {
     const name = tag.get("http-equiv")?.toLowerCase();
-    if (name === "content-security-policy") return dropPolicy(tag, page);
+    if (name === "content-security-policy" && !page.keepsPolicies) {
+        return dropPolicy(tag, page);
+    }
     changeCharset(tag);
     return undefined;
 }
@@ -155,6 +216,7 @@ export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["audio", inlineMedia],
     ["base", followBase],
     ["body", inlineBackground],
+    ["iframe", moveFrame],
     ["img", inlineImage],
     ["input", inlineImageButton],
     ["link", inlineLink],
@@ -166,6 +228,7 @@ export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["table", inlineBackground],
     ["tbody", inlineBackground],
     ["td", inlineBackground],
+    ["template", startTemplate],
     ["tfoot", inlineBackground],
     ["th", inlineBackground],
     ["thead", inlineBackground],

@@ -1,5 +1,5 @@
 import { textToDataUrl } from "../encode/data-url.js";
-import { decodeText } from "../encode/decode.js";
+import { decodeText, findEncoding } from "../encode/decode.js";
 import type { Resource } from "../load/resource.js";
 import type { Page } from "../page/page.js";
 import type { PendingValue } from "../page/tag.js";
@@ -36,23 +36,19 @@ export function checkStylesheet({ essence }: Resource): void {
 }
 
 /**
- * Find the encoding of a stylesheet. The charset of the server comes first,
- * then `@charset`.
+ * Find the charset of a stylesheet: that of the server, or else `@charset`.
  *
  * @param stylesheet - The stylesheet.
- * @param fallback - The encoding of what loads it.
- * @returns The encoding.
+ * @returns The charset, if there is one.
  */
-function findEncoding({ body, charset }: Resource, fallback: string): string {
+function readCharset({ body, charset }: Resource): string | undefined {
     if (charset !== undefined) return charset;
     const start = Buffer.from(body.subarray(0, 128)).toString("latin1");
     const label = /^@charset "(?<label>[^"]*)";/u.exec(start)?.groups?.[
         "label"
     ];
     // The declaration is readable, so it is not UTF-16.
-    return label?.toLowerCase().startsWith("utf-16") === true
-        ? "utf-8"
-        : (label ?? fallback);
+    return label?.toLowerCase().startsWith("utf-16") === true ? "utf-8" : label;
 }
 
 /**
@@ -62,14 +58,14 @@ export interface StylesheetLoading {
     /** Resolves to `undefined` if the stylesheet could not be loaded. */
     ready: Promise<Stylesheet | undefined>;
     /** The same as for any resource. */
-    take: () => Stylesheet | undefined;
+    take: (size?: number) => Stylesheet | undefined;
 }
 
 /** An address, and what comes in its place. */
 interface Part {
     reference: Reference;
     /** The full address, if the one in the text no longer works. */
-    link: string | undefined;
+    link: URL | undefined;
     file: PendingValue | undefined;
     imported: StylesheetLoading | undefined;
 }
@@ -78,7 +74,8 @@ interface Part {
  * A stylesheet, and everything it loads.
  */
 export class Stylesheet {
-    readonly #text: string;
+    readonly text: string;
+    readonly #page: Page;
     readonly #parts: Part[];
 
     /**
@@ -91,9 +88,16 @@ export class Stylesheet {
         context: StylesheetContext,
         isDeclarations = false,
     ) {
-        this.#text = text;
+        this.text = text;
+        this.#page = context.page;
+        let font: PendingValue | undefined;
         this.#parts = findReferences(text, isDeclarations)
-            .map((reference) => startPart(reference, context))
+            .map((reference) => {
+                const part = startPart(reference, context, font);
+                // Some browsers skip any other font, and need one after it.
+                if (reference.isCommon) font = part.file;
+                return part;
+            })
             .filter(
                 ({ file, imported, link }) =>
                     (file ?? imported ?? link) !== undefined,
@@ -130,9 +134,14 @@ export class Stylesheet {
      * Write the stylesheet with everything inside.
      *
      * @param parents - The stylesheets around it.
+     * @param isData - Whether it becomes a `data:` address, where relative
+     *   links do not work.
      * @returns The text.
      */
-    render(parents: readonly Stylesheet[] = []): string {
+    render(
+        parents: readonly Stylesheet[] = [],
+        isData: boolean = parents.length > 0,
+    ): string {
         const path = [...parents, this];
         let result = "";
         let position = 0;
@@ -141,27 +150,57 @@ export class Stylesheet {
             const address =
                 file?.render() ??
                 (imported && Stylesheet.#renderImport(imported, path)) ??
-                link;
+                (link && (isData ? link.href : this.#page.link(link)));
             if (address !== undefined) {
                 const string = printString(address);
-                result += this.#text.slice(position, start);
+                result += this.text.slice(position, start);
                 result += isString ? string : `url(${string})`;
                 position = end;
             }
         }
-        return result + this.#text.slice(position);
+        return result + this.text.slice(position);
     }
 
     static #renderImport(
         imported: StylesheetLoading,
         path: readonly Stylesheet[],
     ): string | undefined {
-        const stylesheet = imported.take();
+        const stylesheet = imported.take(0);
         if (!stylesheet) return undefined;
         // Browsers skip a stylesheet inside itself.
         const text = path.includes(stylesheet) ? "" : stylesheet.render(path);
+        // What is inside is written once more for each stylesheet around it.
+        if (!imported.take(Buffer.byteLength(text))) return undefined;
         return textToDataUrl("text/css", text);
     }
+}
+
+/**
+ * Load a font if no common one before it can be loaded.
+ *
+ * @param previous - The last common font before it.
+ * @param load - Starts to load it.
+ * @returns The new address, if it is needed.
+ */
+function loadFallback(
+    previous: PendingValue,
+    load: () => PendingValue,
+): PendingValue {
+    let file: PendingValue | undefined;
+
+    /**
+     * Wait for the first font that can be loaded.
+     *
+     * @returns The font, or `undefined` if there is none so far.
+     */
+    async function wait(): Promise<unknown> {
+        const font = await previous.ready;
+        if (font !== undefined) return font;
+        file = load();
+        return file.ready;
+    }
+
+    return { ready: wait(), render: () => file?.render() };
 }
 
 /**
@@ -169,17 +208,24 @@ export class Stylesheet {
  *
  * @param reference - The address.
  * @param context - Where the stylesheet comes from.
+ * @param previous - The file of the last common font, if that is loaded.
  * @returns The address, and what comes in its place.
  */
-function startPart(reference: Reference, context: StylesheetContext): Part {
-    const { address: value, isSpare, kind } = reference;
+function startPart(
+    reference: Reference,
+    context: StylesheetContext,
+    previous: PendingValue | undefined,
+): Part {
+    const { address: value, isFallback, isSpare, kind } = reference;
     const { base, isMoved, page } = context;
     const isRelative = isMoved && !URL.canParse(value);
     const full = isRelative ? URL.parse(value, base) : null;
+    // Without a new link, only a file that could be loaded changes the text.
+    if (full) page.changesText = true;
     const part: Part = {
         file: undefined,
         imported: undefined,
-        link: full ? page.link(full) : undefined,
+        link: full ?? undefined,
         reference,
     };
     const address = isSpare ? undefined : page.resolve(value, kind, base);
@@ -189,7 +235,13 @@ function startPart(reference: Reference, context: StylesheetContext): Part {
                 ? loadStylesheet(address, context)
                 : refuseStylesheet(address, page);
     } else if (address && (kind === "font" || kind === "image")) {
-        part.file = page.loadAsUrl(address, kind);
+        if (!isFallback) {
+            part.file = page.loadAsUrl(address, kind);
+        } else if (previous) {
+            part.file = loadFallback(previous, () =>
+                page.loadAsUrl(address, kind),
+            );
+        }
     }
     return part;
 }
@@ -242,8 +294,12 @@ export function loadStylesheet(
     async function read(): Promise<Stylesheet | undefined> {
         const resource = await loading.ready;
         if (!resource) return undefined;
-        const encoding = findEncoding(resource, fallback);
-        const key = `${encoding} ${address.origin}${address.pathname}${address.search}`;
+        const encoding = findEncoding(
+            resource.body,
+            readCharset(resource),
+            fallback,
+        );
+        const key = `${encoding} ${address.href.replace(/#.*/u, "")}`;
         stylesheet = page.stylesheets.get(key);
         if (!stylesheet) {
             stylesheet = new Stylesheet(
@@ -261,5 +317,5 @@ export function loadStylesheet(
         return stylesheet;
     }
 
-    return { ready: read(), take: () => loading.take() && stylesheet };
+    return { ready: read(), take: (size) => loading.take(size) && stylesheet };
 }

@@ -34,6 +34,7 @@ describe("inline", () => {
 <head><meta charset="utf-8"><style media='print'>p { color: red; }</style>
 <script id="s">alert(1);</script></head>
 <body><IMG alt='"' src="data:image/png,PNG" class=a><p>Rest`,
+            removedPolicies: [],
         });
     });
 
@@ -46,6 +47,7 @@ describe("inline", () => {
         await expect(run(html)).resolves.toStrictEqual({
             failures: [],
             html,
+            removedPolicies: [],
             requests: [],
         });
     });
@@ -95,7 +97,7 @@ describe("inline", () => {
         expect.hasAssertions();
 
         const result = await run(
-            "<script defer src=script.js></script><script async src=script.js></script><script src=script.js>{}</script><script src=end.js></script><script src=comment.js></script>",
+            "<script defer src=script.js></script><script async src=script.js></script><script onload=a() src=script.js></script><script src=script.js>{}</script><script src=end.js></script><script src=comment.js></script>",
             {
                 "comment.js": ["text/javascript", "'<!--<script>'"],
                 "end.js": ["text/javascript", "'</SCRIPT>'"],
@@ -103,8 +105,18 @@ describe("inline", () => {
         );
 
         expect(result.html).toBe(
-            '<script defer src="data:text/javascript,alert(1);"></script><script async src="data:text/javascript,alert(1);"></script><script src="data:text/javascript,alert(1);">{}</script><script src="data:text/javascript,\'</SCRIPT>\'"></script><script src="data:text/javascript,\'<!--<script>\'"></script>',
+            '<script defer src="data:text/javascript,alert(1);"></script><script async src="data:text/javascript,alert(1);"></script><script onload=a() src="data:text/javascript,alert(1);"></script><script src="data:text/javascript,alert(1);">{}</script><script src="data:text/javascript,\'</SCRIPT>\'"></script><script src="data:text/javascript,\'<!--<script>\'"></script>',
         );
+    });
+
+    it("reads the files of a page that is a string as UTF-8", async () => {
+        expect.hasAssertions();
+
+        const { html } = await run("<script src=a.js></script>", {
+            "a.js": ["text/javascript", "'\u00E9'"],
+        });
+
+        expect(html).toBe("<script>'\u00E9'</script>");
     });
 
     it("tells scripts where they came from", async () => {
@@ -118,7 +130,7 @@ describe("inline", () => {
         });
 
         expect(html).toMatch(
-            /^<script>\/\* A \*\/ 'use strict';document\.currentScript&&Object\.defineProperty\(document\.currentScript,"src",\{value:"http:[^"]+\/a\.js"\}\);\nalert\(/u,
+            /^<script>"use strict";document\.currentScript&&this\.Object\.defineProperty\(document\.currentScript,"src",\{value:"http:[^"]+\/a\.js"\}\);\/\* A \*\/ 'use strict'\nalert\(/u,
         );
     });
 
@@ -131,46 +143,6 @@ describe("inline", () => {
 
         expect(result.html).toBe(html);
         expect(result.requests).toStrictEqual([]);
-    });
-
-    it("drops preloads of what is inlined", async () => {
-        expect.hasAssertions();
-
-        const html =
-            '<link rel=modulepreload href=x.js><link rel=preload as=font href=x.woff2><link rel=preload as=fetch href=x.json><link rel="preload icon" as=image href=image.png><link rel="preload next" as=image href=x>';
-
-        await expect(run(html, {}, { kinds: [] })).resolves.toMatchObject({
-            html,
-        });
-        await expect(run(html)).resolves.toMatchObject({
-            html: '<link rel=preload as=fetch href=x.json><link rel="icon" as=image href="data:image/png,PNG"><link rel="next" as=image href=x>',
-        });
-        await expect(
-            run(
-                "<link rel=preload as=style href=style.css onload=\"this.rel='stylesheet'\">",
-            ),
-        ).resolves.toMatchObject({
-            html: '<link rel=preload as=style href="data:text/css,p { color: red; }" onload="this.rel=\'stylesheet\'">',
-        });
-    });
-
-    it("drops a content security policy if something is inlined", async () => {
-        expect.hasAssertions();
-
-        const policy =
-            "<meta http-equiv=Content-Security-Policy content=\"default-src 'self'\">";
-        const results = await Promise.all(
-            ["image.png", "missing.png", ""].map(async (name) => {
-                const { html } = await run(`${policy}<img src="${name}">`);
-                return html;
-            }),
-        );
-
-        expect(results).toStrictEqual([
-            '<img src="data:image/png,PNG">',
-            `${policy}<img src="missing.png">`,
-            `${policy}<img src="">`,
-        ]);
     });
 
     it("keeps stylesheets a <style> cannot replace as links", async () => {
@@ -189,16 +161,18 @@ describe("inline", () => {
     it("checks integrity attributes", async () => {
         expect.hasAssertions();
 
-        const right = `sha256-${createHash("sha256").update(files["style.css"][1]).digest("base64")}`;
+        const hash = createHash("sha256").update(files["style.css"][1]);
+        const right = `sha256-${hash.copy().digest("base64")}`;
+        const unpadded = `sha256-${hash.digest("base64url")}`;
         const result = await run(
-            `<link rel=stylesheet integrity="sha256-wrong ${right}" href=style.css crossorigin><script src=script.js integrity=sha384-AAAA></script>`,
+            `<link rel=stylesheet integrity="sha256-wrong ${right}" href=style.css crossorigin><link rel=stylesheet integrity=${unpadded} href=style.css><script src=script.js integrity=sha384-AAAA></script>`,
         );
 
         expect(result.failures).toStrictEqual([
             "script script.js: The resource does not match its integrity attribute",
         ]);
         expect(result.html).toBe(
-            "<style>p { color: red; }</style><script src=script.js integrity=sha384-AAAA></script>",
+            "<style>p { color: red; }</style><style>p { color: red; }</style><script src=script.js integrity=sha384-AAAA></script>",
         );
     });
 
@@ -209,7 +183,7 @@ describe("inline", () => {
             "a/b/x.png": ["image/png", "PNG"],
             "a/page": [
                 "text/html",
-                "<base href=b/><base href=c/><img src=x.png>",
+                "<template><template></template><base href=d/></template><svg><template></svg><base href=b/><base href=c/><img src=x.png>",
             ],
             moved: (_request, response) => {
                 response.writeHead(302, { location: "/a/page" }).end();
@@ -236,7 +210,11 @@ describe("inline", () => {
                     Buffer.from('@charset "windows-1251";\u00E9', "latin1"),
                 ],
                 "bom.js": ["text/javascript", "\uFEFF'\u00E9'"],
-                "header.js": ["text/javascript; charset=windows-1251", latin1],
+                "header.js": (_request, response) => {
+                    const type = "text/javascript; charset=windows-1251";
+                    response.setHeader("content-type", ["text/html", type]);
+                    response.end(latin1);
+                },
                 "page.js": ["text/javascript", latin1],
             },
         );
@@ -255,7 +233,10 @@ describe("inline", () => {
             "<!doctype html>\n<html><p>a": `<!doctype html>\n<html><meta charset="utf-8"><p>a`,
             "<head><title>a</title><meta charset=UTF-8>":
                 "<head><title>a</title><meta charset=UTF-8>",
-            [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
+            // The import map can come before this script.
+            "<script type=module>1</script><meta charset=utf-8>":
+                '<meta charset="utf-8"><script type=module>1</script><meta charset=utf-8>',
+            [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
         const results = await Promise.all(
@@ -307,6 +288,7 @@ describe("inline", () => {
         ).resolves.toStrictEqual({
             failures: [],
             html: '<meta charset="utf-8"><img src="data:image/svg+xml,<svg/>">',
+            removedPolicies: [],
         });
     });
 
@@ -421,6 +403,53 @@ describe("the stream", () => {
         await expect(new Response(result).text()).resolves.toBe(
             '<meta charset="utf-8"><p>a\u{1F600}b\uFFFD',
         );
+    });
+
+    it("keeps bytes and strings in order", async () => {
+        expect.hasAssertions();
+
+        const stream = new InlineStream("https://example.com/");
+        const parts = [
+            Buffer.from("<meta charset=latin1><p>\u00E9", "latin1"),
+            "\u{1F600}",
+            Buffer.from("\u00E9</p>", "latin1"),
+        ];
+        const result = ReadableStream.from(parts).pipeThrough(stream);
+
+        await expect(new Response(result).text()).resolves.toBe(
+            '<meta charset="utf-8"><p>\u00E9\u{1F600}\u00E9</p>',
+        );
+    });
+
+    it("finds the encoding after a string", async () => {
+        expect.hasAssertions();
+
+        const stream = new InlineStream("https://example.com/");
+        const parts = [
+            Buffer.from("<!doctype html>"),
+            "<!-- added -->",
+            Buffer.from("<meta charset=utf-8><p>\u00E9</p>"),
+        ];
+        const result = ReadableStream.from(parts).pipeThrough(stream);
+
+        await expect(new Response(result).text()).resolves.toBe(
+            "<!doctype html><!-- added --><meta charset=utf-8><p>\u00E9</p>",
+        );
+    });
+
+    it("lets the caller use a buffer again", async () => {
+        expect.hasAssertions();
+
+        const stream = new InlineStream("https://example.com/");
+        const writer = stream.writable.getWriter();
+        const result = new Response(stream.readable).text();
+        const buffer = Buffer.from("first");
+        await writer.write(buffer);
+        buffer.write("other");
+        await writer.write(buffer);
+        await writer.close();
+
+        await expect(result).resolves.toBe('<meta charset="utf-8">firstother');
     });
 
     it("loads what follows while it waits", async () => {

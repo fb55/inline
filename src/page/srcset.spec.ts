@@ -17,10 +17,16 @@ describe("parseSrcset", () => {
         ]);
     });
 
+    it("finds nothing after a comma at the end", () => {
+        expect(parseSrcset("b.png 0.5x, ,")).toStrictEqual([
+            { address: "b.png", density: 0.5 },
+        ]);
+    });
+
     it("skips images with wrong descriptors", () => {
         expect(
             parseSrcset(
-                "a 1x 2x, b 1w 1x, c 1h, d 0w, e -1x, f 1.5w, g 1q, h (1x, 2x), i 1x",
+                "a 1x 2x, b 1w 1x, c 1h, d 0w, e -1x, f 1.5w, g 1q, h (1x, 2x), j 1e999x, i 1x",
             ),
         ).toStrictEqual([{ address: "i", density: 1 }]);
     });
@@ -40,9 +46,10 @@ describe("printSrcset", () => {
     it("escapes what would end an address", () => {
         expect(
             printSrcset([
-                { address: "data:,a b, c,,", density: 1 },
+                { address: "\n data:,a b,\n c,, ", density: 1 },
+                { address: "\u00A0a", density: 2 },
                 { address: "b", width: 5 },
             ]),
-        ).toBe("data:,a%20b,%20c%2C%2C, b 5w");
+        ).toBe("data:,a%20b,%20c%2C%2C, \u00A0a 2x, b 5w");
     });
 });

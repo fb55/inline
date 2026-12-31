@@ -29,8 +29,8 @@ export interface LoadFailure {
  */
 export interface InlineOptions {
     /**
-     * Which resources to inline. All but `"media"`, which stands for audio and
-     * video, by default.
+     * Which resources to inline. All but `"media"`, which stands for audio,
+     * video and their `<track>` elements, by default.
      */
     kinds?: readonly ResourceKind[];
     /**
@@ -40,10 +40,15 @@ export interface InlineOptions {
     srcset?: "all" | "largest";
     /**
      * Whether links that stay in the page, also those to resources that are not
-     * inlined, become full addresses. By default they do, except in a page that
-     * is a file.
+     * inlined, become full addresses. `true` by default, but `false` for a page
+     * that is a file.
      */
     absoluteLinks?: boolean;
+    /**
+     * Whether each content security policy in a `<meta>` stays, also if it
+     * blocks what is inlined. `false` by default.
+     */
+    keepPolicies?: boolean;
     /** The encoding of the page that its `Content-Type` names, if any. */
     charset?: string;
     /** The milliseconds a resource may take. 30,000 by default. */

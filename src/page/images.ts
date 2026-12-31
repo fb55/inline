@@ -1,3 +1,4 @@
+import type { ResourceKind } from "../options.js";
 import type { Pending } from "./output.js";
 import type { Page } from "./page.js";
 import {
@@ -27,10 +28,13 @@ const ICONS = new Set([
  * @param page - The page.
  * @param attribute - The name of the attribute, and what the resource is.
  */
-function inlineAttribute(
+export function inlineAttribute(
     tag: Tag,
     page: Page,
-    { kind = "image", name }: { kind?: "image" | "media"; name: string },
+    {
+        kind = "image",
+        name,
+    }: { kind?: Exclude<ResourceKind, "style">; name: string },
 ): undefined {
     const address = page.resolve(tag.get(name), kind);
     if (address) tag.set(name, page.loadAsUrl(address, kind));
@@ -89,14 +93,11 @@ function inlineSet(
     const largest = findLargest(candidates);
     if (!largest || !page.inlines("image")) return undefined;
     const chosen = page.keepsAllSizes ? candidates : [largest];
-    const images = chosen.map((candidate) => {
-        const address = URL.parse(candidate.address, page.base);
-        return {
-            candidate,
-            file: loadCandidate(candidate, page),
-            link: address ? page.link(address) : candidate.address,
-        };
-    });
+    const images = chosen.map((candidate) => ({
+        candidate,
+        file: loadCandidate(candidate, page),
+        link: page.move(candidate.address) ?? candidate.address,
+    }));
     if (images.every(({ file }) => file === undefined)) return undefined;
 
     return {
@@ -217,6 +218,8 @@ export function inlineBackground(tag: Tag, page: Page): undefined {
  */
 export function inlineSvgImage(tag: Tag, page: Page): undefined {
     const name = tag.get("href") === undefined ? "xlink:href" : "href";
+    // A fragment is a part of the image, whatever the `<base>` is.
+    if (/^\s*#/u.test(tag.get(name) ?? "")) return;
     inlineAttribute(tag, page, { name });
 }
 

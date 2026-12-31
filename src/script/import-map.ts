@@ -4,6 +4,9 @@ type Addresses = ReadonlyMap<string, URL | null>;
 /** Writes an address for the page. */
 type Link = (address: URL) => string;
 
+/** Writes a module that stands for another, if the page has that inside. */
+type Alias = (address: URL) => string | undefined;
+
 /**
  * Read an object from JSON.
  *
@@ -73,8 +76,11 @@ function find(name: string, addresses: Addresses): URL | null | undefined {
         if (isLonger && key.endsWith("/") && name.startsWith(key)) prefix = key;
     }
     if (prefix === undefined) return undefined;
-    const directory = addresses.get(prefix) ?? null;
-    return directory && URL.parse(name.slice(prefix.length), directory);
+    const directory = addresses.get(prefix);
+    if (!directory) return null;
+    const address = URL.parse(name.slice(prefix.length), directory);
+    // Browsers block what leads out of the directory.
+    return address?.href.startsWith(directory.href) === true ? address : null;
 }
 
 /**
@@ -82,35 +88,20 @@ function find(name: string, addresses: Addresses): URL | null | undefined {
  *
  * @param entries - The part, by address or name.
  * @param link - Writes an address for the page.
+ * @param print - Writes a value.
  * @returns The part, with its addresses as they are for the page.
  */
-function printKeys(
-    entries: ReadonlyMap<string, unknown>,
+function printPart<Value>(
+    entries: ReadonlyMap<string, Value>,
     link: Link,
+    print: (value: Value, key: string) => unknown,
 ): Record<string, unknown> {
     return Object.fromEntries(
         Array.from(entries, ([key, value]) => {
             const address = URL.parse(key);
-            return [address ? link(address) : key, value];
+            return [address ? link(address) : key, print(value, key)];
         }),
     );
-}
-
-/**
- * Write the imports for some scripts.
- *
- * @param addresses - The imports.
- * @param link - Writes an address for the page.
- * @returns The part of the map.
- */
-function printAddresses(
-    addresses: Addresses,
-    link: Link,
-): Record<string, unknown> {
-    const values = new Map(
-        Array.from(addresses, ([key, value]) => [key, value && link(value)]),
-    );
-    return printKeys(values, link);
 }
 
 /**
@@ -178,6 +169,18 @@ export class ImportMap {
     }
 
     /**
+     * Tell if some script would get another file for an address.
+     *
+     * @param address - The full address.
+     * @returns Whether the map has it.
+     */
+    has(address: URL): boolean {
+        return [this.#imports, ...this.#scopes.values()].some(
+            (addresses) => find(address.href, addresses) !== undefined,
+        );
+    }
+
+    /**
      * Find the integrity attribute for a script that has none itself.
      *
      * @param address - The address of the script.
@@ -192,26 +195,37 @@ export class ImportMap {
      *
      * @param modules - More imports, by name.
      * @param link - Writes an address for the page.
+     * @param alias - Writes a module for an address that the page has inside,
+     *   for scripts that put the name together.
      * @returns The map as JSON that can stand in a `<script>`, or `undefined`
      *   if it is empty.
      */
     print(
         modules: ReadonlyMap<string, string>,
         link: Link,
+        alias: Alias,
     ): string | undefined {
-        const scopes = new Map(
-            Array.from(this.#scopes, ([scope, addresses]) => [
-                scope,
-                printAddresses(addresses, link),
-            ]),
-        );
+        /**
+         * Write some imports.
+         *
+         * @param addresses - The imports.
+         * @returns The part of the map.
+         */
+        function printImports(addresses: Addresses): Record<string, unknown> {
+            return printPart(addresses, link, (address, key) => {
+                if (!address) return null;
+                // A directory has to stay an address.
+                const module = key.endsWith("/") ? undefined : alias(address);
+                return module ?? link(address);
+            });
+        }
         const parts = Object.entries({
             imports: {
-                ...printAddresses(this.#imports, link),
+                ...printImports(this.#imports),
                 ...Object.fromEntries(modules),
             },
-            integrity: printKeys(this.#integrity, link),
-            scopes: printKeys(scopes, link),
+            integrity: printPart(this.#integrity, link, (value) => value),
+            scopes: printPart(this.#scopes, link, printImports),
         }).filter(([, part]) => Object.keys(part).length > 0);
         return parts.length === 0
             ? undefined

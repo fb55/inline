@@ -59,28 +59,41 @@ describe("images", () => {
         expect.hasAssertions();
 
         const result = await run(
-            '<picture><source media="(width < 9px)" srcset=a.png><source type=image/jxl srcset=b.png><source type=image/avif srcset=c.png><source srcset=x.png><img src=y.png></picture><img src=a.png><source srcset=x.png>',
+            '<picture><source media="(width < 9px)" srcset=a.png><source type=image/jxl srcset=b.png><source type=image/avif srcset=c.png><source srcset=x.png><img src=y.png></picture><img src=a.png><source srcset=x.png><picture><source srcset=c.png><a><img src=a.png></a></picture>',
             images,
         );
 
         expect(result.html).toBe(
-            '<picture><source media="(width < 9px)" srcset="data:image/png,A"><source type=image/jxl srcset="data:image/png,B%20b%2C"><source type=image/avif srcset="data:image/png,C"><source srcset=x.png><img src=y.png></picture><img src="data:image/png,A"><source srcset=x.png>',
+            '<picture><source media="(width < 9px)" srcset="data:image/png,A"><source type=image/jxl srcset="data:image/png,B%20b%2C"><source type=image/avif srcset="data:image/png,C"><source srcset=x.png><img src=y.png></picture><img src="data:image/png,A"><source srcset=x.png><picture><source srcset="data:image/png,C"><a><img src="data:image/png,A"></a></picture>',
         );
         expect(result.failures).toStrictEqual([]);
+    });
+
+    it("keeps a <picture> apart from a <template> in it", async () => {
+        expect.hasAssertions();
+
+        const result = await run(
+            "<picture><template><source srcset=a.png><picture><source srcset=b.png><img src=y.png></picture></template><source srcset=c.png><img src=y.png></picture>",
+            images,
+        );
+
+        expect(result.html).toBe(
+            '<picture><template><source srcset=a.png><picture><source srcset="data:image/png,B%20b%2C"><img src=y.png></picture></template><source srcset="data:image/png,C"><img src=y.png></picture>',
+        );
     });
 
     it("inlines icons, posters, buttons and backgrounds", async () => {
         expect.hasAssertions();
 
         const result = await run(
-            '<link rel="Shortcut Icon" href=a.png><link rel=apple-touch-icon href=a.png><link rel=next href=a.png><body background=a.png><video poster=a.png src=x.mp4><source src=x.webm></video><input type=IMAGE src=a.png><input src=a.png>',
+            '<link rel="Shortcut Icon" href=a.png><link rel="x\napple-touch-icon" href=a.png><link rel=next href=a.png><body background=a.png><video poster=a.png src=x.mp4><source src=x.webm></video><input type=IMAGE src=a.png><input src=a.png>',
             images,
         );
 
         const url = '"data:image/png,A"';
 
         expect(result.html).toBe(
-            `<link rel="Shortcut Icon" href=${url}><link rel=apple-touch-icon href=${url}><link rel=next href=a.png><body background=${url}><video poster=${url} src=x.mp4><source src=x.webm></video><input type=IMAGE src=${url}><input src=a.png>`,
+            `<link rel="Shortcut Icon" href=${url}><link rel="x\napple-touch-icon" href=${url}><link rel=next href=a.png><body background=${url}><video poster=${url} src=x.mp4><source src=x.webm></video><input type=IMAGE src=${url}><input src=a.png>`,
         );
         expect(result.requests).toStrictEqual(["a.png"]);
     });
@@ -98,11 +111,25 @@ describe("images", () => {
         );
     });
 
+    it("finds a part of an image that is the base", async () => {
+        expect.hasAssertions();
+
+        const result = await run(
+            "<img src=#a><base href=a.svg><img src=#a><img src=#><svg><feImage href=#a /></svg>",
+            { "a.svg": ["image/svg+xml", "<svg/>"] },
+        );
+
+        expect(result.html).toBe(
+            '<img src=#a><base href=a.svg><img src="data:image/svg+xml,<svg/>#a"><img src=#><svg><feImage href=#a /></svg>',
+        );
+        expect(result.requests).toStrictEqual(["a.svg"]);
+    });
+
     it("inlines audio and video if asked", async () => {
         expect.hasAssertions();
 
         const result = await run(
-            "<video><source src=a.webm><track src=a.vtt></video><audio src=a.mp3></audio>",
+            "<video><source src=a.webm#t=5><track src=a.vtt></video><audio src=a.mp3></audio>",
             {
                 "a.mp3": ["", "MP3"],
                 "a.vtt": ["", "WEBVTT"],
@@ -112,7 +139,7 @@ describe("images", () => {
         );
 
         expect(result.html).toBe(
-            '<video><source src="data:video/webm,WEBM"><track src="data:text/vtt,WEBVTT"></video><audio src="data:audio/mpeg,MP3"></audio>',
+            '<video><source src="data:video/webm,WEBM#t=5"><track src="data:text/vtt,WEBVTT"></video><audio src="data:audio/mpeg,MP3"></audio>',
         );
     });
 });

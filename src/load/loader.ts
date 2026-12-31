@@ -31,8 +31,10 @@ export interface Loading {
     /**
      * Take the resource, once it is ready. If there is none, that goes on the
      * list of failures. Called in the order of the page.
+     *
+     * @param size - The bytes it takes, if they are not those of its body.
      */
-    take: () => Resource | undefined;
+    take: (size?: number) => Resource | undefined;
 }
 
 /**
@@ -68,6 +70,10 @@ export class Loader {
         this.#allowsFiles = options.files ?? address.protocol === "file:";
         this.#options = { ...options, maxSize: options.maxSize ?? 100 * MIB };
         this.#maxTotalSize = options.maxTotalSize ?? 256 * MIB;
+        // Nothing is larger than `NaN`, so it would be no limit at all.
+        if (Number.isNaN(this.#options.maxSize + this.#maxTotalSize)) {
+            throw new RangeError("A size limit is not a number");
+        }
         this.#signal = AbortSignal.any([
             this.#controller.signal,
             ...(options.signal ? [options.signal] : []),
@@ -134,7 +140,7 @@ export class Loader {
         this.#loading.push(ready);
         return {
             ready,
-            take: () => this.#take(url, kind, result),
+            take: (size) => this.#take({ address: url, kind }, result, size),
         };
     }
 
@@ -180,29 +186,28 @@ export class Loader {
     /**
      * Use a resource once more, if there is one and it fits.
      *
-     * @param address - The address.
-     * @param kind - What the page uses it for.
+     * @param use - The address, and what the page uses it for.
      * @param result - The resource, or why there is none.
+     * @param size - The bytes it takes, if they are not those of its body.
      * @returns The resource, or `undefined` after noting a failure.
      */
     #take(
-        address: URL,
-        kind: ResourceKind,
+        { address, kind }: { address: URL; kind: ResourceKind },
         result: Resource | Error,
+        size?: number,
     ): Resource | undefined {
         if (result instanceof Error) {
             this.fail(address, kind, result);
-        } else if (
-            this.#used + result.body.length > this.#maxTotalSize ||
-            this.#uses >= MAX_USES
-        ) {
-            this.fail(address, kind, new RangeError(TOO_LARGE));
-        } else {
-            this.#used += result.body.length;
-            this.#uses++;
-            return result;
+            return undefined;
         }
-        return undefined;
+        const used = this.#used + (size ?? result.body.length);
+        if (used > this.#maxTotalSize || this.#uses >= MAX_USES) {
+            this.fail(address, kind, new RangeError(TOO_LARGE));
+            return undefined;
+        }
+        this.#used = used;
+        this.#uses++;
+        return result;
     }
 
     /**
@@ -270,8 +275,10 @@ export class Loader {
             throw new Error("The page may not use files");
         }
         await this.#check(address, kind);
+        signal.throwIfAborted();
         const response = await load?.(new URL(address), { kind, signal });
-        if (response) return this.#readResponse(address, response);
+        if (response) return this.#readResponse(address, response, signal);
+        signal.throwIfAborted();
         if (address.protocol === "file:") return loadFile(address, maxSize);
         if (!["http:", "https:"].includes(address.protocol)) {
             throw new Error(`inline cannot load ${address.protocol} addresses`);
@@ -292,15 +299,29 @@ export class Loader {
         }
     }
 
-    async #readResponse(address: URL, response: Response): Promise<Resource> {
+    async #readResponse(
+        requested: URL,
+        response: Response,
+        signal: AbortSignal,
+    ): Promise<Resource> {
+        // One that the caller made has no address, and may have no type.
+        const isMade = response.url === "";
+        const address = isMade ? requested : new URL(response.url);
         if (!response.ok) {
+            await response.body?.cancel();
             throw new Error(`The loader answered ${response.status}`);
         }
         return {
-            ...parseMediaType(response.headers.get("content-type"), address),
-            address: response.url === "" ? address : new URL(response.url),
+            ...parseMediaType(
+                response.headers.get("content-type") ??
+                    (isMade ? undefined : ""),
+                address,
+            ),
+            address,
             body: await readBody(
-                response.body ?? ReadableStream.from([]),
+                // Cancels the body once nothing waits for it any more.
+                response.body?.pipeThrough(new TransformStream(), { signal }) ??
+                    ReadableStream.from([]),
                 this.#options.maxSize,
             ),
         };

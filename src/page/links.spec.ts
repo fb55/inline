@@ -35,7 +35,7 @@ describe("links", () => {
         expect.hasAssertions();
 
         const html =
-            "<a href=HTTPS://b.test><a href=#><a href=#c><a href=''><a href=mailto:a@b.test><a href=javascript:void(0)><a href=https://><svg><use href=#d /></svg><meta http-equiv=refresh content=5><meta name=x content='1; url=y'>";
+            "<a href=HTTPS://b.test><a href=#><a href=#c><a href=''><a href=mailto:a@b.test><a href=javascript:void(0)><a href=https://><svg><use href=#d /></svg><a ping='https://b.test/'><meta http-equiv=refresh content=5><meta name=x content='1; url=y'>";
 
         await expect(move(html)).resolves.toBe(html);
     });
@@ -60,7 +60,29 @@ describe("links", () => {
                 "<base href=/c/><base href=/d/ target=_blank><a href=e><a href='' ping=''><form action=''><a href=#f><svg><use href=#g /></svg>",
             ),
         ).resolves.toBe(
-            '<base target=_blank><a href="https://a.test/c/e"><a href="https://a.test/c/" ping=\'\'><form action=\'\'><a href="https://a.test/c/#f"><svg><use href=#g /></svg>',
+            '<base target=_blank><a href="https://a.test/c/e"><a href="https://a.test/c/" ping=\'\'><form action="https://a.test/b/page?q"><a href="https://a.test/c/#f"><svg><use href=#g /></svg>',
+        );
+    });
+
+    it("send forms to the page they come from", async () => {
+        expect.hasAssertions();
+
+        await expect(
+            move(
+                "<base href=/c/><form></form><form action='' id=a><button><button formaction=''><input formaction=d>",
+            ),
+        ).resolves.toBe(
+            '<form action="https://a.test/b/page?q"></form><form action="https://a.test/b/page?q" id=a><button><button formaction="https://a.test/b/page?q"><input formaction="https://a.test/c/d">',
+        );
+    });
+
+    it("send forms to a part of the page they come from", async () => {
+        expect.hasAssertions();
+
+        await expect(
+            move("<form action=#c><button formaction='?q#d'>"),
+        ).resolves.toBe(
+            '<form action="https://a.test/b/page?q#c"><button formaction="https://a.test/b/page?q#d">',
         );
     });
 
@@ -91,10 +113,59 @@ describe("links", () => {
         );
     });
 
+    it("in the text of a frame keep the base of the page", async () => {
+        expect.hasAssertions();
+
+        const frames =
+            "<iframe srcdoc='<base href=/x><a href=b>'></iframe><iframe src=c></iframe>";
+        const html = `<base href='/d/?e&amp;f'><iframe srcdoc='<base target=a><a href=b>'></iframe>${frames}`;
+
+        await expect(move(html)).resolves.toBe(
+            `<iframe srcdoc="<base href=&quot;https://a.test/d/?e&amp;amp;f&quot;><base target=a><a href=b>"></iframe>${frames.replace("src=c", 'src="https://a.test/d/c"')}`,
+        );
+        await expect(move(html, "file:///a")).resolves.toBe(html);
+    });
+
+    it.each([
+        ["C:/a/page", "C:/b/", "../b/e"],
+        ["C:/a/page", "D:/b/", "file:///D:/b/e"],
+        ["C:/a/page", "b/", "file:///b/e"],
+        ["a/page", "a:b/", "./../a:b/e"],
+    ])("of a file on %s lead to %s", async (page, directory, link) => {
+        expect.hasAssertions();
+
+        const { html } = await inline(`file:///${page}`, {
+            html: `<link rel=stylesheet href=file:///${directory}c.css>`,
+            kinds: ["style"],
+            load: () =>
+                new Response("a{b:url(e)}", {
+                    headers: { "content-type": "text/css" },
+                }),
+        });
+
+        expect(html).toBe(`<style>a{b:url("${link}")}</style>`);
+    });
+
+    it("of a file work in the files it loads", async () => {
+        expect.hasAssertions();
+
+        const { html } = await inline("file:///a/b", {
+            html: "<a href=.><a href=b/><style>@import 'c/d'</style><link rel='alternate stylesheet' href=c/e>",
+            kinds: ["style"],
+            load: ({ pathname }) =>
+                new Response(Buffer.from(`${pathname}{e:url(f/)}`)),
+        });
+
+        expect(html).toBe(
+            `<a href=.><a href=b/><style>@import "data:text/css,/a/c/d{e:url(%22file:///a/c/f/%22)}"</style><link rel='alternate stylesheet' href="data:text/css,/a/c/e{e:url(%22file:///a/c/f/%22)}">`,
+        );
+    });
+
     it("of a file stay relative", async () => {
         expect.hasAssertions();
 
-        const css = "a{b:url(../x.png);c:url(./y:z.png);d:url(/w.png)}";
+        const css =
+            "a{b:url(../x.png);c:url(./y:z.png);d:url(/w.png);e:url(.);f:url(..)}";
         const { html } = await inline("file:///a/page.html", {
             html: "<a href=b><link rel=stylesheet href=css/style.css><script src=c.js></script>",
             kinds: ["script", "style"],
@@ -107,7 +178,7 @@ describe("links", () => {
         });
 
         expect(html).toBe(
-            '<a href=b><style>a{b:url("x.png");c:url("./css/y:z.png");d:url("../w.png")}</style><script>;document.currentScript&&Object.defineProperty(document.currentScript,"src",{value:new URL("c.js",document.baseURI).href});currentScript</script>',
+            '<a href=b><style>a{b:url("x.png");c:url("./css/y:z.png");d:url("../w.png");e:url("css/");f:url("./")}</style><script>document.currentScript&&this.Object.defineProperty(document.currentScript,"src",{value:new this.URL("c.js",this.document.baseURI).href});currentScript</script>',
         );
     });
 });

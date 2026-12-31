@@ -14,6 +14,8 @@ Writes a web page as one HTML file, with everything it loads inside.
                        (default: all but media)
       --all-sizes      Keep every image of a srcset, not just the largest
       --absolute-links Use full addresses for links, also if the page is a file
+      --keep-policies  Keep content security policies, also if they block what
+                       is inside
       --strict         Fail if something cannot be loaded
   -h, --help           Show this
 `;
@@ -22,6 +24,7 @@ const options = {
     "absolute-links": { type: "boolean" },
     "all-sizes": { type: "boolean" },
     help: { short: "h", type: "boolean" },
+    "keep-policies": { type: "boolean" },
     kinds: { short: "k", type: "string" },
     output: { short: "o", type: "string" },
     strict: { type: "boolean" },
@@ -95,16 +98,27 @@ async function run(args: string[]): Promise<CommandResult> {
     const pageOptions: PageOptions = {
         ...(values["absolute-links"] === true && { absoluteLinks: true }),
         ...(values["all-sizes"] === true && { srcset: "all" }),
+        ...(values["keep-policies"] === true && { keepPolicies: true }),
         ...(values.kinds !== undefined && { kinds: readKinds(values.kinds) }),
         ...(values.strict === true && { strict: true }),
     };
-    const { failures, html } = await inline(readAddress(page), pageOptions);
+    const { failures, html, removedPolicies } = await inline(
+        readAddress(page),
+        pageOptions,
+    );
     if (values.output !== undefined) await writeFile(values.output, html);
     return {
         exitCode: 0,
-        stderr: failures
-            .map(({ address, error }) => `${address}: ${error.message}\n`)
-            .join(""),
+        stderr: [
+            ...failures.map(
+                ({ address, error }) => `${address}: ${error.message}\n`,
+            ),
+            // A policy can have several lines.
+            ...removedPolicies.map(
+                (policy) =>
+                    `Removed a content security policy: ${JSON.stringify(policy)}\n`,
+            ),
+        ].join(""),
         stdout: values.output === undefined ? html : "",
     };
 }

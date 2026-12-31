@@ -102,6 +102,19 @@ function isLink(tag: Tag, name: string, value: string): boolean {
 }
 
 /**
+ * Tell if a form sends its data to the address of the page, whatever the
+ * `<base>` says.
+ *
+ * @param name - The attribute, `action` or `formaction`.
+ * @param value - The value, if there is one.
+ * @returns Whether it does.
+ */
+function isOwnAction(name: string, value: string | undefined): boolean {
+    // A button without the attribute leaves it to the form.
+    return value === undefined ? name === "action" : value.trim() === "";
+}
+
+/**
  * Make the addresses of an element work from anywhere. Those that are inlined
  * are replaced later.
  *
@@ -113,11 +126,17 @@ export function moveLinks(tag: Tag, page: Page): void {
     const names = tag.isForeign ? FOREIGN_LINKS : (LINKS.get(tag.name) ?? []);
     for (const name of names) {
         const value = tag.get(name);
-        if (value !== undefined && isLink(tag, name, value)) {
-            const moved = changeValue(name, value, (address) =>
-                page.move(address),
-            );
-            if (moved !== undefined) tag.replace(name, moved);
+        if (name.endsWith("action") && isOwnAction(name, value)) {
+            tag.replace(name, page.ownLink);
+        } else if (value !== undefined && isLink(tag, name, value)) {
+            // Forms send data to the server, even if they name a part of the page.
+            const moved =
+                name.endsWith("action") && value.includes("#")
+                    ? URL.parse(value, page.base)?.href
+                    : changeValue(name, value, (address) => page.move(address));
+            if (moved !== undefined && moved !== value) {
+                tag.replace(name, moved);
+            }
         }
     }
 }

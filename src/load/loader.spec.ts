@@ -1,6 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { setTimeout } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { inline } from "../index.js";
 import { files, run } from "../test/run.js";
@@ -116,7 +120,7 @@ describe("loading", () => {
 
         expect(failures).toStrictEqual([
             "image loop: The server redirects more than 20 times",
-            "image file: The server redirects to file:///etc/hosts",
+            "image file: The server redirects to a file: address",
         ]);
     });
 
@@ -150,11 +154,17 @@ describe("loading", () => {
     it("reads only regular files of this machine", async () => {
         expect.hasAssertions();
 
+        const directory = mkdtempSync(`${tmpdir()}/inline-`);
+        onTestFinished(() => {
+            rmSync(directory, { recursive: true });
+        });
+        execFileSync("mkfifo", [`${directory}/pipe`]);
         const { failures } = await inline("file:///page.html", {
-            html: "<img src=/dev/zero><img src=//example.com/a.png>",
+            html: `<img src=/dev/zero><img src=${directory}/pipe><img src=//example.com/a.png>`,
         });
 
         expect(failures.map(({ error }) => error.message)).toStrictEqual([
+            "The address is not a file",
             "The address is not a file",
             "The file is not on this machine",
         ]);
@@ -191,6 +201,7 @@ describe("loading", () => {
                 "image ftp://a/: inline cannot load ftp: addresses",
             ],
             html: '<style>a{}</style><img src="data:image/png,PNG"><img src="data:image/svg+xml,<svg/>"><img src=gone.png><img src=ftp://a/>',
+            removedPolicies: [],
             requests: ["image.png"],
         });
     });
@@ -301,5 +312,55 @@ describe("loading", () => {
                 },
             ),
         ).rejects.toBe(reason);
+    });
+
+    it("stops what the caller's functions started", async () => {
+        expect.hasAssertions();
+
+        const stopped: string[] = [];
+        const { failures } = await run(
+            "<img src=slow><img src=gone><img src=late>",
+            {},
+            {
+                allow: async ({ pathname }) => {
+                    if (pathname === "/late") await setTimeout(60);
+                    return true;
+                },
+                load({ pathname }) {
+                    const body = new ReadableStream({
+                        cancel() {
+                            stopped.push(pathname);
+                        },
+                    });
+                    const status = pathname === "/gone" ? 404 : 200;
+                    return new Response(body, { status });
+                },
+                timeout: 30,
+            },
+        );
+        await setTimeout(60);
+
+        expect(failures).toHaveLength(3);
+        expect(stopped).toStrictEqual(["/gone", "/slow"]);
+    });
+
+    it("tells the type of a response by its last address", async () => {
+        expect.hasAssertions();
+
+        const response = new Response(Buffer.from("PNG"));
+        Object.defineProperty(response, "url", {
+            value: "http://a.test/b.png",
+        });
+        const { html } = await run("<img src=a>", {}, { load: () => response });
+
+        expect(html).toBe('<img src="data:image/png,PNG">');
+    });
+
+    it("refuses a limit that is not a number", async () => {
+        expect.hasAssertions();
+
+        await expect(run("", {}, { maxSize: Number.NaN })).rejects.toThrow(
+            RangeError,
+        );
     });
 });

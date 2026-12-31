@@ -6,8 +6,7 @@ import {
 import { textToDataUrl } from "../encode/data-url.js";
 import { checkIntegrity } from "../load/integrity.js";
 import type { Pending } from "./output.js";
-import type { Page } from "./page.js";
-import type { ContentRule } from "./rule.js";
+import type { ContentRule, Page } from "./page.js";
 import type { Tag } from "./tag.js";
 
 /** Text that would end the element early, or that HTML would change. */
@@ -60,14 +59,15 @@ export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
     return {
         ready: wait(),
         render() {
-            const css = loading.take()?.render();
-            if (css === undefined) return tag.print();
+            const stylesheet = loading.take();
+            if (!stylesheet) return tag.print();
             // `<style>` is always on, unlike these.
             const needsLink =
                 !rel.includes("stylesheet") ||
                 rel.includes("alternate") ||
                 tag.get("disabled") !== undefined ||
-                NOT_AS_TEXT.test(css);
+                NOT_AS_TEXT.test(stylesheet.text);
+            const css = stylesheet.render([], needsLink);
             if (needsLink) {
                 return tag.print({
                     ...LOADING_ATTRIBUTES,

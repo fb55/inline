@@ -11,8 +11,8 @@ import { findReferences } from "./references.js";
  */
 function read(css: string, isDeclarations = false): string[] {
     return findReferences(css, isDeclarations).map(
-        ({ address, end, isSpare, kind, start }) =>
-            `${isSpare ? "spare " : ""}${kind} ${address} | ${css.slice(start, end)}`,
+        ({ address, end, isFallback, isSpare, kind, start }) =>
+            `${isSpare ? "spare " : ""}${isFallback ? "fallback " : ""}${kind} ${address} | ${css.slice(start, end)}`,
     );
 }
 
@@ -53,6 +53,11 @@ describe("references of a stylesheet", () => {
                 `<!-- @charset "utf-8";@layer a,b;@import "1";@IMPORT url(2) layer(a) supports(b:url(x)) screen;@import/**/url("3");@media print{@import "x";}@import "y";`,
             ),
         ).toStrictEqual(['style 1 | "1"', "style 2 | url(2)", 'style 3 | "3"']);
+        expect(
+            read(
+                '@namespace;@x;@import "1";@namespace a "b";@import "2";c{d:url(3)}',
+            ),
+        ).toStrictEqual(['style 1 | "1"', "image 3 | url(3)"]);
         expect(read('@import "x";b:url(1)', true)).toStrictEqual([
             "image 1 | url(1)",
         ]);
@@ -69,16 +74,17 @@ describe("references of a stylesheet", () => {
     it("tells which fonts nobody needs", () => {
         expect(
             read(
-                `@font-face{src:url(1.eot);src:url(2.eot?#iefix)format("embedded-opentype"),url(3)format("woff2")tech(color-COLRv1),url(4)format(woff2),url(5)format("woff"),url(6.svg#a)format("svg");font-family:a}
+                `@font-face{src:url(1.eot);src:url(2.eot?#iefix)format("embedded-opentype"),url(3)format("woff2")tech(color-COLRv1),url( "4" )format(woff2),url(5)format("woff"),url(6.svg#a)format("svg");font-family:a}@font-face{src:url(9?a=.svg)}
 @media print{@font-face{src:local(a),url("7.ttf")}}a{b:url(8.svg)}`,
             ),
         ).toStrictEqual([
             "spare font 1.eot | url(1.eot)",
             "spare font 2.eot?#iefix | url(2.eot?#iefix)",
             "font 3 | url(3)",
-            "font 4 | url(4)",
-            "spare font 5 | url(5)",
-            "spare font 6.svg#a | url(6.svg#a)",
+            'font 4 | "4"',
+            "fallback font 5 | url(5)",
+            "spare fallback font 6.svg#a | url(6.svg#a)",
+            "font 9?a=.svg | url(9?a=.svg)",
             'font 7.ttf | "7.ttf"',
             "image 8.svg | url(8.svg)",
         ]);
@@ -92,7 +98,7 @@ describe("references of a stylesheet", () => {
         ).toStrictEqual([
             "font 1 | url(1)",
             "font 2 | url(2)",
-            "spare font 3 | url(3)",
+            "fallback font 3 | url(3)",
         ]);
     });
 

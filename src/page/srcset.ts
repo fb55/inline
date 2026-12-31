@@ -14,7 +14,7 @@ export interface Candidate {
  * commas inside. If it ends with a comma, it has no descriptors.
  */
 const CANDIDATE =
-    /[\t\n\f\r ,]*(?<address>[^\t\n\f\r ]+)(?:(?<=,)|(?<descriptors>(?:[^(,]|\([^)]*(?:\)|$))*))/guy;
+    /[\t\n\f\r ,]*(?<address>[^\t\n\f\r ,][^\t\n\f\r ]*)(?:(?<=,)|(?<descriptors>(?:[^(,]|\([^)]*(?:\)|$))*))/guy;
 
 const INTEGER = /^\d+$/u;
 const NUMBER = /^-?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/iu;
@@ -32,14 +32,17 @@ function parseDescriptors(
     for (const descriptor of text.match(/[^\t\n\f\r ]+/gu) ?? []) {
         const unit = descriptor.slice(-1);
         const value = descriptor.slice(0, -1);
+        const size = Number(value);
         const isValid =
             unit === "x"
-                ? NUMBER.test(value) && Number(value) >= 0
+                ? NUMBER.test(value) && size >= 0
                 : (unit === "w" || unit === "h") &&
                   INTEGER.test(value) &&
-                  Number(value) > 0;
-        if (!isValid || values.has(unit)) return undefined;
-        values.set(unit, Number(value));
+                  size > 0;
+        if (!isValid || !Number.isFinite(size) || values.has(unit)) {
+            return undefined;
+        }
+        values.set(unit, size);
     }
     const density = values.get("x");
     const width = values.get("w");
@@ -78,8 +81,11 @@ export function parseSrcset(value: string): Candidate[] {
 export function printSrcset(candidates: readonly Candidate[]): string {
     return candidates
         .map(({ address, density, width }) => {
-            // Spaces and commas at the end would not be part of the address.
+            // An address from another attribute may have spaces around it, and
+            // line breaks inside. Commas at the end would not be part of it.
             const safe = address
+                .replaceAll(/[\t\n\r]/gu, "")
+                .replaceAll(/^[\f ]+|(?<![\f ])[\f ]+$/gu, "")
                 .replaceAll(" ", "%20")
                 .replace(/,+$/u, (commas) => "%2C".repeat(commas.length));
             if (width !== undefined) return `${safe} ${width}w`;

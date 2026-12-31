@@ -92,6 +92,29 @@ describe("resources of stylesheets", () => {
         ]);
     });
 
+    it("takes the next font if one cannot be loaded", async () => {
+        expect.hasAssertions();
+
+        const result = await runCss(
+            `@font-face{src:url(/1.woff2),url(/2.svg),url(/3.woff),url(/color.ttf)tech(color-COLRv1),url(/4.ttf),url(/5.ttf)}@font-face{src:url(data:,a),url(/6.ttf)}`,
+            {
+                "4.ttf": ["font/ttf", "4"],
+                "5.ttf": ["font/ttf", "5"],
+                "color.ttf": ["font/ttf", "c"],
+            },
+        );
+
+        expect(result.css).toMatch(
+            /url\("http:[^"]*3\.woff"\),url\("data:font\/ttf,c"\)tech\(color-COLRv1\),url\("data:font\/ttf,4"\),url\("http:[^"]*5\.ttf"\)/u,
+        );
+        expect(result.requests.toSorted()).toStrictEqual([
+            "1.woff2",
+            "3.woff",
+            "4.ttf",
+            "color.ttf",
+        ]);
+    });
+
     it("ends where stylesheets import each other", async () => {
         expect.hasAssertions();
 
@@ -122,6 +145,17 @@ describe("resources of stylesheets", () => {
         ]);
     });
 
+    it("keeps stylesheets of different users apart", async () => {
+        expect.hasAssertions();
+
+        const { html } = await inline("http://a.test/", {
+            html: "<link rel=stylesheet href=//a@b.test/><link rel=stylesheet href=//c@b.test/>",
+            load: ({ username }) => new Response(Buffer.from(`${username}{}`)),
+        });
+
+        expect(html).toBe("<style>a{}</style><style>c{}</style>");
+    });
+
     it("names what it gives up on without credentials", async () => {
         expect.hasAssertions();
 
@@ -150,6 +184,62 @@ describe("resources of stylesheets", () => {
         await expect(readImport(result.css)).resolves.toBe("a{b:'\u0439'}");
     });
 
+    it("passes the encoding of a byte order mark on to imports", async () => {
+        expect.hasAssertions();
+
+        const { html } = await run(
+            "<link rel=stylesheet charset=windows-1251 href=a.css>",
+            {
+                "a.css": ["text/css", `\uFEFF@import "b.css";`],
+                "b.css": ["text/css", "a{b:'\u00E9'}"],
+            },
+        );
+
+        await expect(readImport(html)).resolves.toBe("a{b:'\u00E9'}");
+    });
+
+    it("counts a stylesheet once for each stylesheet around it", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await inline("http://a.test/", {
+            html: "<link rel=stylesheet href=1.css>",
+            load: ({ pathname }) =>
+                new Response(
+                    Buffer.from(
+                        pathname === "/3.css"
+                            ? "#".repeat(100)
+                            : `@import "${Number(pathname[1]) + 1}.css"`,
+                    ),
+                ),
+            maxTotalSize: 200,
+        });
+
+        expect(failures.map(({ address }) => address)).toStrictEqual([
+            "http://a.test/2.css",
+        ]);
+    });
+
+    it("counts the bytes of a stylesheet, not its characters", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await inline("http://a.test/", {
+            html: "<link rel=stylesheet href=a.css>",
+            load: ({ pathname }) =>
+                new Response(
+                    Buffer.from(
+                        pathname === "/a.css"
+                            ? '@import "b.css";@import "b.css";'
+                            : `/*${"\u754C".repeat(100)}*/`,
+                    ),
+                ),
+            maxTotalSize: 400,
+        });
+
+        expect(failures.map(({ address }) => address)).toStrictEqual([
+            "http://a.test/b.css",
+        ]);
+    });
+
     it("rewrites style elements and attributes in place", async () => {
         expect.hasAssertions();
 
@@ -159,6 +249,18 @@ describe("resources of stylesheets", () => {
 
         expect(result.html).toBe(
             `<base href=css/><style media=print>a{b:url("data:image/png,PNG")}</style><style>a{}</style><style type=text/less>a{b:url(x)}</style><p style="a:url(&quot;data:image/png,PNG&quot;)" id=a><svg><style>a{b:"&lt;";c:url("data:image/png,PNG")}</style><path style="fill:url(#a)"/></svg>`,
+        );
+    });
+
+    it("rewrites the style attribute of a style element", async () => {
+        expect.hasAssertions();
+
+        const { html } = await run(
+            "<style style=a:url(image.png)>b{}</style><p>",
+        );
+
+        expect(html).toBe(
+            '<style style="a:url(&quot;data:image/png,PNG&quot;)">b{}</style><p>',
         );
     });
 

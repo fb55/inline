@@ -1,4 +1,5 @@
 import { STATUS_CODES } from "node:http";
+import { unescape } from "node:querystring";
 
 import {
     type Dispatcher,
@@ -37,7 +38,7 @@ export interface HttpOptions {
  */
 function authorize({ password, username }: URL): Record<string, string> {
     if (username === "" && password === "") return {};
-    const credentials = `${decodeURIComponent(username)}:${decodeURIComponent(password)}`;
+    const credentials = `${unescape(username)}:${unescape(password)}`;
     return {
         authorization: `Basic ${Buffer.from(credentials).toString("base64")}`,
     };
@@ -78,7 +79,7 @@ function drop({ body }: Dispatcher.ResponseData): void {
 }
 
 /**
- * Read where a response redirects to.
+ * Read where a response redirects to. Such a response is dropped.
  *
  * @param address - The address of the response.
  * @param response - The response.
@@ -86,8 +87,9 @@ function drop({ body }: Dispatcher.ResponseData): void {
  */
 function readRedirect(
     address: URL,
-    { headers, statusCode }: Dispatcher.ResponseData,
+    response: Dispatcher.ResponseData,
 ): URL | undefined {
+    const { headers, statusCode } = response;
     const { location } = headers;
     if (
         ![301, 302, 303, 307, 308].includes(statusCode) ||
@@ -95,9 +97,10 @@ function readRedirect(
     ) {
         return undefined;
     }
+    drop(response);
     const next = new URL(location, address);
     if (!["http:", "https:"].includes(next.protocol)) {
-        throw new Error(`The server redirects to ${next.href}`);
+        throw new Error(`The server redirects to a ${next.protocol} address`);
     }
     shareCredentials(next, address);
     return next;
@@ -122,7 +125,6 @@ export async function loadHttp(
         const { headers, statusCode } = response;
         const next = readRedirect(current, response);
         if (next) {
-            drop(response);
             await options.check(next);
             current = next;
         } else if (statusCode < 200 || statusCode >= 300) {
@@ -134,7 +136,8 @@ export async function loadHttp(
             const type = headers["content-type"];
             return {
                 ...parseMediaType(
-                    Array.isArray(type) ? type[0] : type,
+                    // Browsers go by the last of several.
+                    (Array.isArray(type) ? type.at(-1) : type) ?? "",
                     current,
                 ),
                 address: current,

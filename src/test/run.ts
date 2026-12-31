@@ -20,7 +20,12 @@ export async function run(
     html: Uint8Array | string,
     more: Record<string, SiteFile> = {},
     options: PageOptions = {},
-): Promise<{ failures: string[]; html: string; requests: string[] }> {
+): Promise<{
+    failures: string[];
+    html: string;
+    removedPolicies: string[];
+    requests: string[];
+}> {
     const site = await serve({ ...files, ...more });
     const result = await inline(site.base, {
         // Most tests are about what is inlined.
@@ -34,6 +39,7 @@ export async function run(
                 `${kind} ${address.replace(site.base, "")}: ${error.message}`,
         ),
         html: result.html.replaceAll(site.base, "http://site/"),
+        removedPolicies: result.removedPolicies,
         requests: site.requests,
     };
 }

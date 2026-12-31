@@ -16,16 +16,17 @@ export interface Reference {
     address: string;
     /** What it is for. Another stylesheet is an `@import`. */
     kind: ResourceKind;
-    /**
-     * Whether browsers have no use for it: a font format that none reads, or
-     * any format after one that all read.
-     */
+    /** Whether it is a font that every current browser reads. */
+    isCommon: boolean;
+    /** Whether browsers have no use for it: a font format that none reads. */
     isSpare: boolean;
+    /** Whether it is a font after one that all browsers read. */
+    isFallback: boolean;
 }
 
 /** The format of a font, after its address. */
 const FONT_FORMAT =
-    /\)?\s*(?:format\(\s*["']?(?<format>[-\w]+)["']?\s*\)\s*)?(?:(?<tech>tech\()|(?=[,;}]|$))/iuy;
+    /(?:\s*\))?\s*(?:format\(\s*["']?(?<format>[-\w]+)["']?\s*\)\s*)?(?:(?<tech>tech\()|(?=[,;}]|$))/iuy;
 
 /** Font formats that every current browser reads. */
 const COMMON_FORMATS = new Set(["opentype", "truetype", "woff", "woff2"]);
@@ -117,8 +118,9 @@ class ReferenceScanner {
 
     #readString(text: string, start: number): void {
         const parent = this.#open.at(-1) ?? "";
-        const isImport = this.#atRule === "@import" && parent === "";
-        if (isImport || parent === "url(" || IMAGE_SETS.has(parent)) {
+        const isAddress =
+            parent === "" && ["@import", "@namespace"].includes(this.#atRule);
+        if (isAddress || parent === "url(" || IMAGE_SETS.has(parent)) {
             this.#add(text, start, true);
         }
     }
@@ -147,14 +149,19 @@ class ReferenceScanner {
         const kind = this.#findKind();
         // An address with nothing but a fragment is about the page itself.
         if (!kind || /^\s*(?:#|$)/u.test(address)) return;
+        const support =
+            kind === "font" ? this.#findSupport(address) : undefined;
         this.references.push({
             address,
             end: this.#position,
-            isSpare: kind === "font" && this.#isSpareFont(address),
+            isCommon: support === "all",
+            isFallback: kind === "font" && this.#hasCommonFont,
+            isSpare: support === "none",
             isString,
             kind,
             start,
         });
+        this.#hasCommonFont ||= support === "all";
     }
 
     /**
@@ -168,6 +175,8 @@ class ReferenceScanner {
             if (block === undefined) return undefined;
             return block === "{@font-face" ? "font" : "image";
         }
+        // After a namespace, browsers ignore imports.
+        if (this.#atRule === "@namespace") this.#canImport = false;
         const isImport =
             this.#atRule === "@import" &&
             this.#canImport &&
@@ -178,23 +187,28 @@ class ReferenceScanner {
         return "style";
     }
 
-    #isSpareFont(address: string): boolean {
+    /**
+     * Find out which browsers read the font at this place.
+     *
+     * @param address - Its address.
+     * @returns Whether all, none or some of the current ones do.
+     */
+    #findSupport(address: string): "all" | "none" | "some" {
         FONT_FORMAT.lastIndex = this.#position;
         const match = FONT_FORMAT.exec(this.#css);
         // Whatever follows, it is no reason to do without the other fonts.
-        if (!match) return this.#hasCommonFont;
+        if (!match) return "some";
         const groups: Partial<Record<string, string>> = match.groups ?? {};
         const format = groups["format"]?.toLowerCase();
         const isOld =
             format === undefined
-                ? /\.(?:eot|svg)(?:[#?]|$)/iu.test(address)
+                ? /^[^#?]*\.(?:eot|svg)(?:[#?]|$)/iu.test(address)
                 : OLD_FORMATS.has(format);
-        const isSpare = isOld || this.#hasCommonFont;
-        this.#hasCommonFont ||=
-            !isOld &&
+        if (isOld) return "none";
+        const isCommon =
             groups["tech"] === undefined &&
             (format === undefined || COMMON_FORMATS.has(format));
-        return isSpare;
+        return isCommon ? "all" : "some";
     }
 }
 

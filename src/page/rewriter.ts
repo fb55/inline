@@ -2,16 +2,26 @@ import { Parser } from "htmlparser2";
 
 import { MAY_REFER } from "../css/tokens.js";
 import { mayLink, moveLinks } from "./links.js";
-import { Output, type Piece } from "./output.js";
-import type { Page } from "./page.js";
+import { Output, type Pending, type Piece } from "./output.js";
+import type { ContentRule, Page } from "./page.js";
 import { Place } from "./place.js";
-import type { ContentRule } from "./rule.js";
 import { declaresCharset, foreignRules, rules } from "./rules.js";
 import { rewriteStyleAttribute } from "./style.js";
 import { type Attribute, Tag } from "./tag.js";
 
 /** Browsers look for the encoding this far. */
 const CHARSET_DISTANCE = 1024;
+
+/**
+ * Write a tag that a rule changed.
+ *
+ * @param tag - The tag.
+ * @returns The tag, or `undefined` if it stays as it is.
+ */
+function printChanges(tag: Tag): Piece | undefined {
+    if (!tag.isChanged) return undefined;
+    return { ready: tag.wait(), render: () => tag.print() };
+}
 
 /**
  * Finds the elements that load something and writes them anew. Everything else
@@ -29,13 +39,15 @@ export class PageRewriter {
     #nameEnd = 0;
     #attributesEnd = 0;
     readonly #attributes = new Map<string, Attribute>();
-    /** How to write the open element, if that takes its text too. */
-    #contentRule: ContentRule | undefined;
+    /** The open element, if writing it takes its text too. */
+    #element: { rule: ContentRule; tag: Tag; tagEnd: number } | undefined;
     #text = "";
     /** Where the page gets its `<meta charset>`, unless it has one. */
     readonly #charset = new Place();
     #charsetPosition: number | undefined;
     #hasImportMap = false;
+    /** Before the open `<template>`, as an import map may do nothing in it. */
+    #beforeTemplate: Place | undefined;
 
     /**
      * @param page - The page.
@@ -50,6 +62,12 @@ export class PageRewriter {
             },
             onclosetag: (name) => {
                 if (name === "picture") this.#page.picture = undefined;
+                if (name === "template" && !this.#parser.isInForeignContext()) {
+                    this.#page.picture = this.#page.templates.pop()?.picture;
+                    if (this.#page.templates.length === 0) {
+                        this.#leaveTemplate();
+                    }
+                }
                 this.#closeTag();
             },
             oncomment: () => {
@@ -58,7 +76,12 @@ export class PageRewriter {
             onopentag: (name, _attributes, isImplied) => {
                 if (!isImplied) this.#openTag(name);
             },
-            onopentagname: () => {
+            onopentagname: (name) => {
+                const { picture } = this.#page;
+                // An `<img>` in another element does not follow the `<source>`.
+                if (picture && !["img", "source"].includes(name)) {
+                    picture.isDecided = false;
+                }
                 this.#attributes.clear();
                 this.#nameEnd = this.#parser.endIndex;
                 this.#attributesEnd = this.#nameEnd;
@@ -80,12 +103,13 @@ export class PageRewriter {
     write(chunk: string): void {
         this.#source += chunk;
         this.#parser.write(chunk);
-        if (!this.#contentRule) this.#copyUntil(this.#settled);
+        if (!this.#element) this.#copyUntil(this.#settled);
     }
 
     /** Read what is left. */
     end(): void {
         this.#parser.end();
+        this.#leaveTemplate();
         this.#copyUntil(this.#offset + this.#source.length);
         const { sprites } = this.#page;
         this.output.add({
@@ -152,23 +176,19 @@ export class PageRewriter {
         if (hasStyle) rewriteStyleAttribute(tag, this.#page);
         if (declaresCharset(tag)) this.#charset.fill("");
         const result = rule?.(tag, this.#page);
+        if (this.#page.templates.length > 0) this.#enterTemplate(startIndex);
         if (typeof result === "function") {
             this.#copyUntil(startIndex);
-            this.#contentRule = result;
+            this.#element = { rule: result, tag, tagEnd: end };
             this.#text = "";
-        } else if (result !== undefined) {
-            this.#replace(startIndex, end, result);
-        } else if (tag.isChanged) {
-            this.#replace(startIndex, end, {
-                ready: tag.wait(),
-                render: () => tag.print(),
-            });
+        } else {
+            this.#replace(startIndex, end, result ?? printChanges(tag));
         }
     }
 
     #readText(text: string): void {
         this.#settle();
-        if (this.#contentRule) {
+        if (this.#element) {
             this.#text += text;
         } else if (/[^\t\n\f\r ]/u.test(text)) {
             this.#reserveCharset(this.#parser.startIndex);
@@ -176,37 +196,80 @@ export class PageRewriter {
     }
 
     #closeTag(): void {
-        const rule = this.#contentRule;
-        if (!rule) return;
-        this.#contentRule = undefined;
+        if (!this.#element) return;
+        const { rule, tag, tagEnd } = this.#element;
+        this.#element = undefined;
         const piece = rule(this.#text);
         this.#addImportMap();
-        if (piece === undefined) return;
         if (piece === null) {
             this.#skipUntil(this.#parser.endIndex + 1);
-        } else {
-            this.#replace(this.#offset, this.#parser.startIndex, piece);
+            return;
         }
+        this.#replace(
+            this.#offset,
+            piece === undefined ? tagEnd : this.#parser.startIndex,
+            piece ?? printChanges(tag),
+        );
     }
 
     /**
-     * Add the import map before the first script that needs it. What goes in
-     * is known at the end of the page.
+     * Add the import map before the first script that needs it, or before the
+     * template around that. What goes in is known at the end of the page.
      */
     #addImportMap(): void {
-        const { modules } = this.#page;
-        if (this.#hasImportMap || !modules.isUsed) return;
-        this.#hasImportMap = true;
+        if (this.#hasImportMap) return;
+        const { importers, modules } = this.#page;
+        if (modules.isUsed) {
+            this.#hasImportMap = true;
+            importers.push(Promise.resolve(true));
+        }
+        if (importers.length === 0) return;
         this.#declareCharset();
-        this.output.add({
-            ready: this.#waitForModules(),
-            render: () => modules.print(),
-        });
+        // A template gets it once it ends.
+        if (!this.#beforeTemplate) this.output.add(this.#printMap(false));
     }
 
-    async #waitForModules(): Promise<void> {
-        await this.#page.end;
-        await this.#page.modules.wait();
+    /**
+     * Write the import map, if one of the last scripts needs it.
+     *
+     * @param isRemoved - Remove the element once the browser has read it.
+     * @returns The element or nothing, once the scripts are loaded.
+     */
+    #printMap(isRemoved: boolean): Pending {
+        const { end, importers, modules } = this.#page;
+        const scripts = importers.splice(0);
+        let isNeeded = false;
+
+        async function wait(): Promise<void> {
+            const imports = await Promise.all(scripts);
+            isNeeded = imports.includes(true);
+            if (!isNeeded) return;
+            await end;
+            await modules.wait();
+        }
+
+        return {
+            ready: wait(),
+            render: () => (isNeeded ? modules.print(isRemoved) : ""),
+        };
+    }
+
+    /**
+     * Keep a place for the import map before a template, unless one is open.
+     *
+     * @param position - Where the template starts.
+     */
+    #enterTemplate(position: number): void {
+        if (this.#beforeTemplate || this.#hasImportMap) return;
+        this.#beforeTemplate = new Place();
+        this.#copyUntil(position);
+        this.output.add(this.#beforeTemplate);
+    }
+
+    #leaveTemplate(): void {
+        // The import map becomes a child of the element with the shadow root.
+        this.#beforeTemplate?.fill(this.#printMap(true));
+        this.#beforeTemplate = undefined;
     }
 
     /**
@@ -230,7 +293,8 @@ export class PageRewriter {
         this.#charset.fill('<meta charset="utf-8">');
     }
 
-    #replace(start: number, end: number, piece: Piece): void {
+    #replace(start: number, end: number, piece: Piece | undefined): void {
+        if (piece === undefined) return;
         this.#copyUntil(start);
         this.#declareCharset();
         this.output.add(piece);

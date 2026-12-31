@@ -1,3 +1,4 @@
+// oxlint-disable import/max-dependencies -- All that the elements of a page share.
 import { posix } from "node:path";
 
 import type { Stylesheet } from "../css/stylesheet.js";
@@ -8,7 +9,8 @@ import type { Resource } from "../load/resource.js";
 import type { InlineOptions, ResourceKind } from "../options.js";
 import { Modules } from "../script/modules.js";
 import { Sprites } from "../svg/sprites.js";
-import type { PendingValue } from "./tag.js";
+import type { Piece } from "./output.js";
+import type { PendingValue, Tag } from "./tag.js";
 
 // oxlint-disable-next-line no-script-url -- Listed so that nothing loads it.
 const JAVASCRIPT = "javascript:";
@@ -19,7 +21,7 @@ const { dirname, relative } = posix;
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
 
 /**
- * Check that a response can be an image, a font or a video.
+ * Check that a response can be what an attribute names.
  *
  * @param file - The response.
  */
@@ -37,14 +39,27 @@ export class Page {
     readonly origin: string;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
+    /** The open `<template>` elements, with the `<picture>` around each. */
+    readonly templates: { isInert: boolean; picture: Page["picture"] }[] = [];
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     readonly modules: Modules = new Modules(this);
     readonly sprites: Sprites = new Sprites(this);
+    /**
+     * Whether each classic script may import something before the page ends,
+     * once it is loaded. Those with a place for the import map are gone.
+     */
+    readonly importers: Promise<boolean>[] = [];
     /** Whether links get full addresses, because the page is moved. */
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
     readonly keepsAllSizes: boolean;
+    /** Keep each content security policy, also if it blocks what is inlined. */
+    readonly keepsPolicies: boolean;
+    /** The text of each content security policy that was removed so far. */
+    readonly removedPolicies: string[] = [];
+    /** Whether a script or style of the page gets another text. */
+    changesText = false;
     /** The open `<picture>`, and whether every browser has found its image. */
     picture: { isDecided: boolean } | undefined;
     /** Settles at the end of the page. */
@@ -53,7 +68,7 @@ export class Page {
     readonly finish: () => void;
     readonly #address: URL;
     /** The address as a link to it has it. */
-    readonly #ownLink: string;
+    readonly ownLink: string;
     /** The address of the first `<base>`. */
     #base: URL | undefined;
     readonly #kinds: ReadonlySet<ResourceKind>;
@@ -68,9 +83,13 @@ export class Page {
         loader: Loader,
         {
             absoluteLinks = address.protocol !== "file:",
+            keepPolicies = false,
             kinds = ["font", "image", "script", "style"],
             srcset,
-        }: Pick<InlineOptions, "absoluteLinks" | "kinds" | "srcset">,
+        }: Pick<
+            InlineOptions,
+            "absoluteLinks" | "keepPolicies" | "kinds" | "srcset"
+        >,
     ) {
         const { promise, resolve } = Promise.withResolvers<undefined>();
         this.end = promise;
@@ -83,7 +102,8 @@ export class Page {
         this.#kinds = new Set(kinds);
         this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";
-        this.#ownLink = this.link(address);
+        this.keepsPolicies = keepPolicies;
+        this.ownLink = this.link(address);
     }
 
     /**
@@ -103,6 +123,16 @@ export class Page {
      */
     get base(): URL {
         return this.#base ?? this.#address;
+    }
+
+    /**
+     * Whether this is in a `<template>`, where scripts and import maps do
+     * nothing. A shadow root is part of the page.
+     *
+     * @returns Whether such a template is open.
+     */
+    get isInert(): boolean {
+        return this.templates.at(-1)?.isInert === true;
     }
 
     /**
@@ -129,10 +159,15 @@ export class Page {
         base: URL = this.base,
     ): URL | undefined {
         if (!this.inlines(kind) || value === undefined) return undefined;
-        // Nothing, or just a fragment, would name the page itself.
-        const isPage = /^\s*(?:#|$)/u.test(value);
-        const address = isPage ? null : URL.parse(value, base);
-        return address === null || LOCAL.has(address.protocol)
+        // A lone `#` is a placeholder, whatever the `<base>` is.
+        const address = /^\s*#?\s*$/u.test(value)
+            ? null
+            : URL.parse(value, base);
+        // Other fragments are parts of the page, unless the `<base>` is a file.
+        const isPart =
+            /^\s*#/u.test(value) &&
+            address?.href.replace(/#.*/u, "") === this.#address.href;
+        return address === null || isPart || LOCAL.has(address.protocol)
             ? undefined
             : address;
     }
@@ -146,7 +181,7 @@ export class Page {
      */
     loadAsUrl(
         address: URL,
-        kind: Exclude<ResourceKind, "script" | "style">,
+        kind: Exclude<ResourceKind, "style">,
     ): PendingValue {
         const loading = this.loader.load(address, kind, checkMedia);
         return {
@@ -154,10 +189,13 @@ export class Page {
             render() {
                 const file = loading.take();
                 if (!file) return undefined;
-                // An SVG image can show the part that the fragment names.
-                const hash =
-                    file.essence === "image/svg+xml" ? address.hash : "";
-                return toDataUrl(printMediaType(file), file.body) + hash;
+                // It can name a part of an SVG image or a video.
+                const hasParts =
+                    kind === "media" || file.essence === "image/svg+xml";
+                return (
+                    toDataUrl(printMediaType(file), file.body) +
+                    (hasParts ? address.hash : "")
+                );
             },
         };
     }
@@ -175,9 +213,21 @@ export class Page {
         if (!isFile || this.movesLinks || address.host !== base.host) {
             return address.href;
         }
-        const path = relative(dirname(`${base.pathname}.`), address.pathname);
-        // A colon in the first part would end a scheme.
-        return `${path.includes(":") ? "./" : ""}${path}${address.search}${address.hash}`;
+        // No relative address leads to another drive of Windows.
+        const [from, to] = [base, address].map(
+            ({ pathname }) => /^\/[a-z]:(?=\/|$)/iu.exec(pathname)?.[0],
+        );
+        if (from !== to) return address.href;
+        const nameStart = address.pathname.lastIndexOf("/") + 1;
+        const directory = relative(
+            dirname(`${base.pathname}.`),
+            address.pathname.slice(0, nameStart),
+        );
+        const path =
+            (directory && `${directory}/`) + address.pathname.slice(nameStart);
+        // Nothing would be the page itself, and a colon would end a scheme.
+        const start = path === "" || path.includes(":") ? "./" : "";
+        return `${start}${path}${address.search}${address.hash}`;
     }
 
     /**
@@ -192,12 +242,25 @@ export class Page {
         if (!address) return undefined;
         const link = this.link(address);
         // Without a `<base>`, an empty address stays the page, wherever it is.
-        if (value.trim() === "" && link === this.#ownLink) return undefined;
+        if (value.trim() === "" && link === this.ownLink) return undefined;
         const hash = link.indexOf("#");
-        if (hash !== -1 && link.slice(0, hash) === this.#ownLink) {
+        if (hash !== -1 && link.slice(0, hash) === this.ownLink) {
             const fragment = link.slice(hash);
             return fragment === value ? undefined : fragment;
         }
         return URL.parse(value)?.href === link ? undefined : link;
     }
 }
+
+/**
+ * Writes an element's start tag and its text, or leaves them. `null` removes
+ * the element.
+ */
+export type ContentRule = (text: string) => Piece | null | undefined;
+
+/**
+ * Looks at a start tag, and sets new values for its attributes. To write more
+ * than the tag, it returns what to write in its place, or how to write it
+ * together with the text of the element.
+ */
+export type Rule = (tag: Tag, page: Page) => ContentRule | Piece | undefined;
