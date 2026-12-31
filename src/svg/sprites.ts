@@ -6,13 +6,18 @@ import type { PendingValue } from "../page/tag.js";
 import { HREFS, Sprite } from "./sprite.js";
 
 /**
- * Check that a response can be an SVG image.
+ * Check that a page can use the elements of a response.
  *
  * @param image - The response.
+ * @param origin - The origin of the page.
  */
-function checkSvg({ essence }: Resource): void {
+function checkSvg({ address, essence }: Resource, origin: string): void {
     if (essence !== "image/svg+xml") {
         throw new TypeError(`The type of the image is ${essence}`);
+    }
+    // Browsers do not follow a redirect to another site here.
+    if (address.origin !== origin) {
+        throw new Error("The image is not from the origin of the page");
     }
 }
 
@@ -128,7 +133,9 @@ export class Sprites {
         const known = this.#files.get(url.href);
         if (known) return known;
 
-        const loading = this.#page.loader.load(url, "image", checkSvg);
+        const loading = this.#page.loader.load(url, "image", (image) => {
+            checkSvg(image, this.#page.origin);
+        });
         const prefix = `inline-${this.#files.size + 1}`;
         const file: SpriteLoading = {
             isTaken: false,

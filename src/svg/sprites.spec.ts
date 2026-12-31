@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { run } from "../test/run.js";
+import { serve } from "../test/site.js";
 
 const start =
     '<svg aria-hidden="true" width="0" height="0" style="position:absolute">';
@@ -134,13 +135,23 @@ describe("elements of other SVG images", () => {
     it("have to be from the origin of the page, whatever its <base> says", async () => {
         expect.hasAssertions();
 
-        const sprite = ["image/svg+xml", '<svg><g id="a"/></svg>'] as const;
-        const { html } = await run(
-            '<base href="http://b.test/"><svg><use href="s.svg#a"/></svg>',
-            { "s.svg": [...sprite] },
+        const { base } = await serve({
+            "s.svg": ["image/svg+xml", '<svg><g id="a"/></svg>'],
+        });
+        const { failures, html, requests } = await run(
+            `<svg><use href="/moved.svg#a"/></svg><base href="${base}"><svg><use href="s.svg#a"/></svg>`,
+            {
+                "moved.svg": (_request, response) => {
+                    response.writeHead(302, { location: `${base}s.svg` }).end();
+                },
+            },
         );
 
-        expect(html).toContain('<use href="s.svg#a"/>');
+        expect(failures).toStrictEqual([
+            "image moved.svg: The image is not from the origin of the page",
+        ]);
+        expect(requests).toStrictEqual(["moved.svg"]);
+        expect(html).not.toContain("inline-");
     });
 
     it("stay links if they are not there", async () => {
