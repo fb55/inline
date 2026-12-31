@@ -10,6 +10,7 @@ describe("the start of a script", () => {
         '"x" ; \'b\'\n"use strict"\n!f()',
         '"use strict"\n++a',
         '#!/bin/node\n"use strict"\nf()',
+        String.raw`"\n";"use strict"`,
     ])("keeps strict mode on: %s", (code) => {
         expect.hasAssertions();
         expect(addStart(code, "a();")).toContain('"use strict";a();');
@@ -20,6 +21,7 @@ describe("the start of a script", () => {
         '"a".b();"use strict"',
         '"use strict".length',
         '"use strict"\n.length',
+        '"use strict" /**/ / 2',
         '// "use strict"\nf()',
         '/* "use strict" */',
         ';"use strict"',

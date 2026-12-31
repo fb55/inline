@@ -138,7 +138,7 @@ export function declaresCharset(tag: Tag): boolean {
         tag.name === "meta" &&
         (tag.get("charset") !== undefined ||
             (tag.get("http-equiv")?.toLowerCase() === "content-type" &&
-                tag.get("content")?.includes("charset") === true))
+                /charset/iu.test(tag.get("content") ?? "")))
     );
 }
 

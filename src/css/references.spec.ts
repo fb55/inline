@@ -74,14 +74,14 @@ describe("references of a stylesheet", () => {
     it("tells which fonts nobody needs", () => {
         expect(
             read(
-                `@font-face{src:url(1.eot);src:url(2.eot?#iefix)format("embedded-opentype"),url(3)format("woff2")tech(color-COLRv1),url(4)format(woff2),url(5)format("woff"),url(6.svg#a)format("svg");font-family:a}@font-face{src:url(9?a=.svg)}
+                `@font-face{src:url(1.eot);src:url(2.eot?#iefix)format("embedded-opentype"),url(3)format("woff2")tech(color-COLRv1),url( "4" )format(woff2),url(5)format("woff"),url(6.svg#a)format("svg");font-family:a}@font-face{src:url(9?a=.svg)}
 @media print{@font-face{src:local(a),url("7.ttf")}}a{b:url(8.svg)}`,
             ),
         ).toStrictEqual([
             "spare font 1.eot | url(1.eot)",
             "spare font 2.eot?#iefix | url(2.eot?#iefix)",
             "font 3 | url(3)",
-            "font 4 | url(4)",
+            'font 4 | "4"',
             "fallback font 5 | url(5)",
             "spare fallback font 6.svg#a | url(6.svg#a)",
             "font 9?a=.svg | url(9?a=.svg)",

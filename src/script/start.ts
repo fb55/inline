@@ -1,19 +1,27 @@
-/** What can come before the end of the strings that a script starts with. */
-const TOKEN =
-    /(?<strict>(?:"use strict"|'use strict')(?!\s*(?:[%&(*,.<=>?[^`|]|\+(?!\+)|-(?!-))))|(?:"[^\n\r"\\]*"|'[^\n\r'\\]*')(?:\s*;)?|\s+|\/\/.*|\/\*[^]*?\*\/|^#!.*/guy;
+import { Script } from "node:vm";
 
 /**
- * Tell if a script turns strict mode on: `"use strict"` is among the strings
- * it starts with.
+ * Tell if a classic script has no syntax errors. Nothing in it runs.
+ *
+ * @param code - The script.
+ * @returns Whether it could run.
+ */
+function canParse(code: string): boolean {
+    try {
+        return Boolean(new Script(code));
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Tell if a script turns strict mode on. There, `with` is a syntax error.
  *
  * @param code - The script.
  * @returns Whether it does.
  */
 function isStrict(code: string): boolean {
-    for (const { groups } of code.matchAll(TOKEN)) {
-        if (groups?.["strict"] !== undefined) return true;
-    }
-    return false;
+    return !canParse(`${code}\n;with({});`) && canParse(code);
 }
 
 /**
