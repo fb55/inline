@@ -1,6 +1,6 @@
 /** What a script can have at its start: strings, and what may be around them. */
 const TOKEN =
-    /(?<quote>["'])[^]*?(?<!\\)(?:\\\\)*\k<quote>|;|\s+|(?:\/\/|<!--|-->).*|\/\*[^]*?\*\/|^#!.*/guy;
+    /(?<quote>["'])[^]*?(?<!\\)(?:\\\\)*\k<quote>|;|\s+|(?:\/\/|<!--).*|\/\*[^]*?\*\/|^#!.*/guy;
 
 /** What makes a string before it part of a longer expression. */
 const OPERATOR =

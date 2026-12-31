@@ -11,7 +11,6 @@ describe("the start of a script", () => {
         '"x" ; \'b\'\n"use strict"\n!f()',
         '"use strict"\n++a',
         '<!-- a\n"use strict"\ninπ()',
-        '\n--> a\n"use strict"\nf()',
         '"use strict"\nin\\u03c0()',
         '#!/bin/node\n"use strict"\nf()',
         String.raw`"\n";"use strict"`,
