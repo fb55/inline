@@ -208,7 +208,11 @@ describe("inline", () => {
                     Buffer.from('@charset "windows-1251";\u00E9', "latin1"),
                 ],
                 "bom.js": ["text/javascript", "\uFEFF'\u00E9'"],
-                "header.js": ["text/javascript; charset=windows-1251", latin1],
+                "header.js": (_request, response) => {
+                    const type = "text/javascript; charset=windows-1251";
+                    response.setHeader("content-type", ["text/html", type]);
+                    response.end(latin1);
+                },
                 "page.js": ["text/javascript", latin1],
             },
         );
