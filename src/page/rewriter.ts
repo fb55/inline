@@ -76,7 +76,12 @@ export class PageRewriter {
             onopentag: (name, _attributes, isImplied) => {
                 if (!isImplied) this.#openTag(name);
             },
-            onopentagname: () => {
+            onopentagname: (name) => {
+                const { picture } = this.#page;
+                // An `<img>` in another element does not follow the `<source>`.
+                if (picture && !["img", "source"].includes(name)) {
+                    picture.isDecided = false;
+                }
                 this.#attributes.clear();
                 this.#nameEnd = this.#parser.endIndex;
                 this.#attributesEnd = this.#nameEnd;

@@ -26,7 +26,7 @@ export interface Reference {
 
 /** The format of a font, after its address. */
 const FONT_FORMAT =
-    /\)?\s*(?:format\(\s*["']?(?<format>[-\w]+)["']?\s*\)\s*)?(?:(?<tech>tech\()|(?=[,;}]|$))/iuy;
+    /(?:\s*\))?\s*(?:format\(\s*["']?(?<format>[-\w]+)["']?\s*\)\s*)?(?:(?<tech>tech\()|(?=[,;}]|$))/iuy;
 
 /** Font formats that every current browser reads. */
 const COMMON_FORMATS = new Set(["opentype", "truetype", "woff", "woff2"]);
