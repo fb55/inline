@@ -24,6 +24,8 @@ export interface HttpOptions {
     accept: string;
     /** Rejects if a redirect must not be followed. */
     check: (address: URL) => Promise<void>;
+    /** Called with the size of each part. */
+    count: ((size: number) => void) | undefined;
     dispatcher: Dispatcher | undefined;
     maxSize: number;
     /** Stops the request. */
@@ -132,6 +134,11 @@ export async function loadHttp(
             throw new Error(
                 `The server answered ${statusCode} (${STATUS_CODES[statusCode] ?? "unknown"})`,
             );
+        } else if (Number(headers["content-length"]) > options.maxSize) {
+            drop(response);
+            throw new RangeError(
+                `The file has more than ${options.maxSize} bytes`,
+            );
         } else {
             const type = headers["content-type"];
             return {
@@ -141,7 +148,11 @@ export async function loadHttp(
                     current,
                 ),
                 address: current,
-                body: await readBody(response.body, options.maxSize),
+                body: await readBody(
+                    response.body,
+                    options.maxSize,
+                    options.count,
+                ),
             };
         }
         /* oxlint-enable no-await-in-loop */

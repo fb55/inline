@@ -11,11 +11,13 @@ import type { Resource } from "./resource.js";
  *
  * @param address - The `file:` address.
  * @param maxSize - The most bytes it may have.
+ * @param count - Called with the size of each part.
  * @returns The file.
  */
 export async function loadFile(
     address: URL,
     maxSize: number,
+    count?: (size: number) => void,
 ): Promise<Resource> {
     // On Windows, such an address would connect to another machine.
     if (address.host !== "") throw new Error("The file is not on this machine");
@@ -28,11 +30,14 @@ export async function loadFile(
         const stats = await file.stat();
         // A device or pipe may never end.
         if (!stats.isFile()) throw new Error("The address is not a file");
+        if (stats.size > maxSize) {
+            throw new RangeError(`The file has more than ${maxSize} bytes`);
+        }
         return {
             ...parseMediaType(undefined, address),
             address,
             // The file can grow in the meantime.
-            body: await readBody(file.createReadStream(), maxSize),
+            body: await readBody(file.createReadStream(), maxSize, count),
         };
     } finally {
         await file.close();

@@ -8,7 +8,6 @@ import {
     inlineMedia,
     inlineSource,
     inlineSvgImage,
-    startPicture,
 } from "./images.js";
 import type { Piece } from "./output.js";
 import type { Page, Rule } from "./page.js";
@@ -128,11 +127,10 @@ function moveFrame(tag: Tag, page: Page): undefined {
  * @param page - The page.
  */
 function startTemplate(tag: Tag, page: Page): undefined {
-    const isInert =
+    page.templates.push(
         page.isInert ||
-        !/^(?:closed|open)$/iu.test(tag.get("shadowrootmode") ?? "");
-    page.templates.push({ isInert, picture: page.picture });
-    page.picture = undefined;
+            !/^(?:closed|open)$/iu.test(tag.get("shadowrootmode") ?? ""),
+    );
 }
 
 /**
@@ -220,7 +218,6 @@ export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["input", inlineImageButton],
     ["link", inlineLink],
     ["meta", changeMeta],
-    ["picture", startPicture],
     ["script", inlineScript],
     ["source", inlineSource],
     ["style", rewriteStyle],
