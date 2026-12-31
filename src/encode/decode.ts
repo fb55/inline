@@ -116,16 +116,18 @@ export class PageDecoder {
      */
     write(chunk: Uint8Array | string): string {
         if (this.#stream) return decodeNow(this.#stream, chunk);
-        // A copy, as the caller may use its buffer again.
-        const bytes = Buffer.from(chunk);
         if (this.#head.length < SNIFFED_BYTES) {
-            this.#head = Buffer.concat([this.#head, bytes]);
+            const start = Buffer.from(chunk.slice(0, SNIFFED_BYTES));
+            this.#head = Buffer.concat([this.#head, start]);
         }
         // Before the first bytes, there is nothing to wait for.
         if (typeof chunk === "string" && this.#waiting.length === 0) {
             return chunk;
         }
-        this.#waiting.push(typeof chunk === "string" ? chunk : bytes);
+        // A copy, as the caller may use its buffer again.
+        this.#waiting.push(
+            typeof chunk === "string" ? chunk : Buffer.from(chunk),
+        );
         return this.#head.length < SNIFFED_BYTES ? "" : this.#start();
     }
 
