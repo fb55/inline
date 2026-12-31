@@ -247,6 +247,29 @@ describe("loading", () => {
         ]);
     });
 
+    it("does not count an answer that says it is too large", async () => {
+        expect.hasAssertions();
+
+        const { failures } = await run(
+            "<img src=7><img src=2>",
+            {},
+            {
+                load({ pathname }) {
+                    const text = pathname.slice(1).repeat(Number(pathname[1]));
+                    return new Response(text, {
+                        headers: { "content-length": `${text.length}` },
+                    });
+                },
+                maxSize: 5,
+                maxTotalSize: 6,
+            },
+        );
+
+        expect(failures).toStrictEqual([
+            "image 7: The file has more than 5 bytes",
+        ]);
+    });
+
     it("rejects in strict mode", async () => {
         expect.hasAssertions();
 

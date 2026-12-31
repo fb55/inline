@@ -297,6 +297,7 @@ export class Loader {
                     signal: options.signal,
                 }) ?? ReadableStream.from([]),
                 options,
+                Number(response.headers.get("content-length")),
             ),
         };
     }

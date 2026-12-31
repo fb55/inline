@@ -129,11 +129,6 @@ export async function loadHttp(
             throw new Error(
                 `The server answered ${statusCode} (${STATUS_CODES[statusCode] ?? "unknown"})`,
             );
-        } else if (Number(headers["content-length"]) > options.maxSize) {
-            drop(response);
-            throw new RangeError(
-                `The file has more than ${options.maxSize} bytes`,
-            );
         } else {
             const type = headers["content-type"];
             return {
@@ -143,7 +138,11 @@ export async function loadHttp(
                     current,
                 ),
                 address: current,
-                body: await readBody(response.body, options),
+                body: await readBody(
+                    response.body,
+                    options,
+                    Number(headers["content-length"]),
+                ),
             };
         }
         /* oxlint-enable no-await-in-loop */
