@@ -351,6 +351,9 @@ describe("inline", () => {
                 signal: AbortSignal.timeout(20),
             }),
         ).rejects.toThrow("The operation was aborted due to timeout");
+        await expect(
+            run("", {}, { signal: AbortSignal.abort(new Error("Enough")) }),
+        ).rejects.toThrow("Enough");
     });
 });
 
