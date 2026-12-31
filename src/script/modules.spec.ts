@@ -438,4 +438,17 @@ describe("modules", () => {
             `<script type="importmap">{"imports":{"inline:./missing.js":"./missing.js","inline:./a.js":"data:text/javascript,${script.replaceAll('"', "%22")}"}}</script><script type=module>import "inline:./a.js";</script><script>${script}</script>`,
         );
     });
+
+    it("are found by a script of a file that becomes an address", async () => {
+        expect.hasAssertions();
+
+        const { html } = await inline("file:///page.html", {
+            html: "<script defer src=a.js></script>",
+            load: () => new Response('import("./b.js")'),
+        });
+
+        expect(html).toBe(
+            '<script defer src="data:text/javascript,import(new globalThis.URL(%22./b.js%22,globalThis.document.baseURI).href)"></script>',
+        );
+    });
 });

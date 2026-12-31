@@ -1,19 +1,9 @@
 import type { Page } from "../page/page.js";
-import { printAddress } from "./address.js";
+import { printAddress, printString } from "./address.js";
 import { ImportMap } from "./import-map.js";
 import { findImports } from "./imports.js";
 import { Module, type ModuleSource } from "./module.js";
 import { addStart } from "./start.js";
-
-/**
- * Write a string for a script inside a page.
- *
- * @param text - The text.
- * @returns The string, in quotes.
- */
-function printString(text: string): string {
-    return JSON.stringify(text).replaceAll("<", String.raw`\u003C`);
-}
 
 /** What to do with a script. */
 export interface MoveOptions {
@@ -222,12 +212,14 @@ export class Modules {
      * Write what a script imports.
      *
      * @param address - Where it is.
-     * @returns Its name if the import map has it, or else its address, as a
-     *   string of a script.
+     * @returns An expression for its name if the import map has it, or else for
+     *   its address. Only an `import()` can have one that is not a string.
      */
     #printName(address: URL): string {
         const name = this.#name(address);
-        return printString(this.#added.has(name) ? name : this.#link(address));
+        return this.#added.has(name)
+            ? printString(name)
+            : printAddress(this.#link(address), "globalThis");
     }
 
     /**
