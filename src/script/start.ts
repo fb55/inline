@@ -1,10 +1,10 @@
 /** What a script can have at its start: strings, and what may be around them. */
 const TOKEN =
-    /"[^\n\r"\\]*(?:\\(?:\r\n|[^])[^\n\r"\\]*)*?"|'[^\n\r'\\]*(?:\\(?:\r\n|[^])[^\n\r'\\]*)*?'|;|\s+|\/\/.*|\/\*[^]*?\*\/|^#!.*/guy;
+    /(?<quote>["'])[^]*?(?<!\\)(?:\\\\)*\k<quote>|;|\s+|(?:\/\/|<!--).*|\/\*[^]*?\*\/|^#!.*/guy;
 
 /** What makes a string before it part of a longer expression. */
 const OPERATOR =
-    /[%&(*,./<=>?[^`|]|!=|\+(?!\+)|-(?!-)|in(?:stanceof)?(?![\w$])/uy;
+    /[%&(*,./<=>?[^`|]|!=|\+(?!\+)|-(?!-)|in(?:stanceof)?(?![$\p{IDC}])/uy;
 
 /**
  * Tell if a script turns strict mode on: `"use strict"` is among the strings
