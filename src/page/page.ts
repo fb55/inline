@@ -202,9 +202,11 @@ export class Page {
         const isNear =
             address.protocol === base.protocol && address.host === base.host;
         if (this.movesLinks || !isNear) return address.href;
+        const isRooted = written.startsWith("/") || URL.canParse(written);
         // On a server, this works from every path, as a 404 page needs.
-        if (written.startsWith("/") && address.protocol !== "file:") {
-            return written;
+        if (isRooted && address.protocol !== "file:") {
+            const path = address.pathname.replace(/^\/(?=\/)/u, "/./");
+            return path + address.search + address.hash;
         }
         const from = base.pathname.split("/");
         const to = address.pathname.split("/");

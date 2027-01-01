@@ -119,6 +119,19 @@ describe("inline", () => {
         expect(html).toBe("<script>'\u00E9'</script>");
     });
 
+    it("tells scripts where they are on a server with several paths", async () => {
+        expect.hasAssertions();
+
+        const { html } = await inline("https://a.test/b", {
+            absoluteLinks: false,
+            html: "<script src=https://a.test/c/d.js></script><script src=https://a.test//e.js></script>",
+            load: () => new Response("currentScript"),
+        });
+
+        expect(html).toContain('URL("/c/d.js",');
+        expect(html).toContain('URL("/.//e.js",');
+    });
+
     it("tells scripts where they came from", async () => {
         expect.hasAssertions();
 
