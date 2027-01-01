@@ -66,7 +66,10 @@ export function parseSrcset(value: string): Candidate[] {
         const { address = "", descriptors = "" } = groups ?? {};
         const size = parseDescriptors(descriptors);
         if (size) {
-            candidates.push({ address: address.replace(/,+$/u, ""), ...size });
+            candidates.push({
+                address: address.replace(/(?<!,),+$/u, ""),
+                ...size,
+            });
         }
     }
     return candidates;
@@ -87,7 +90,7 @@ export function printSrcset(candidates: readonly Candidate[]): string {
                 .replaceAll(/[\t\n\r]/gu, "")
                 .replaceAll(/^[\f ]+|(?<![\f ])[\f ]+$/gu, "")
                 .replaceAll(" ", "%20")
-                .replace(/,+$/u, (commas) => "%2C".repeat(commas.length));
+                .replace(/(?<!,),+$/u, (commas) => "%2C".repeat(commas.length));
             if (width !== undefined) return `${safe} ${width}w`;
             return density === 1 ? safe : `${safe} ${density}x`;
         })

@@ -224,18 +224,23 @@ export class Modules {
         this.isUsed = true;
         // Each element and import checks the module on its own.
         const key = `${source.isJson} ${source.integrity} ${source.address.href}`;
-        let module = this.#modules.get(key);
-        if (!module) {
-            module = new Module(source, this.#page.loader, (code, base) =>
-                this.move(code, base, {
-                    isModule: true,
-                    loads: true,
-                    written: source.written,
-                }),
-            );
-            this.#modules.set(key, module);
-            this.#ready = Promise.all([this.#ready, module.ready]);
-        }
+        const known = this.#modules.get(key);
+        // If scripts name a module in two ways, the root of the server counts,
+        // whichever comes first. What it imports follows.
+        const link = this.#page.link(source.address, source.written);
+        const isRooted = link.startsWith("/");
+        if (known && (known.isRooted || !isRooted)) return known;
+        const module = known ?? new Module(source, this.#page.loader);
+        module.isRooted = isRooted;
+        this.#modules.set(key, module);
+        const ready = module.read((code, base) =>
+            this.move(code, base, {
+                isModule: true,
+                loads: true,
+                written: source.written,
+            }),
+        );
+        this.#ready = Promise.all([this.#ready, ready]);
         return module;
     }
 
