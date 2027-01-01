@@ -136,6 +136,16 @@ describe("links", () => {
         await expect(move(html, "file:///a")).resolves.toBe(html);
     });
 
+    it("in the text of a frame do not become elements", async () => {
+        expect.hasAssertions();
+
+        await expect(
+            move("<base href='x:\"><br>'><iframe srcdoc=a></iframe>"),
+        ).resolves.toBe(
+            '<iframe srcdoc="<base href=&quot;x:&amp;quot;><br>&quot;>a"></iframe>',
+        );
+    });
+
     it.each([
         ["C:/a/page", "C:/b/", "../b/e"],
         ["C:/a/page", "D:/b/", "file:///D:/b/e"],
