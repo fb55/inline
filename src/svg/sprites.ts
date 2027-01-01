@@ -47,6 +47,7 @@ export class Sprites {
                     return undefined;
                 }
                 file.isTaken = true;
+                // Unlike `decodeURIComponent`, this doesn't throw for a lone `%`.
                 const id = unescape(address.hash.slice(1));
                 const link = file.sprite?.use(id);
                 if (link === undefined) {
