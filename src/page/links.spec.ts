@@ -35,7 +35,7 @@ describe("links", () => {
         expect.hasAssertions();
 
         const html =
-            "<a href=HTTPS://b.test><a href=#><a href=#c><a href=''><a href=mailto:a@b.test><a href=javascript:void(0)><a href=https://><svg><use href=#d /></svg><a ping='https://b.test/'><meta http-equiv=refresh content=5><meta name=x content='1; url=y'>";
+            "<a href=HTTPS://b.test><a href=#><a href=#c><a href=''><a href=mailto:a@b.test><a href=javascript:void(0)><a href=https://><svg><use href=#d /></svg><a ping='https://b.test/'><meta http-equiv=refresh content=5><meta http-equiv=refresh content='5; URL='><meta name=x content='1; url=y'>";
 
         await expect(move(html)).resolves.toBe(html);
     });

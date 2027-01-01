@@ -1,4 +1,4 @@
-import { type CSSToken, TokenType, tokenize } from "@csstools/css-tokenizer";
+import { type CSSToken, TokenType, tokenizer } from "@csstools/css-tokenizer";
 
 import type { ResourceKind } from "../options.js";
 import { MAY_REFER } from "./tokens.js";
@@ -76,9 +76,9 @@ class ReferenceScanner {
     scan(): void {
         // Browsers read U+0000 as U+FFFD.
         const css = this.#css.replaceAll("\0", "\uFFFD");
-        for (const token of tokenize({ css })) {
-            this.#readToken(token);
-        }
+        // One by one, as all tokens together take far more memory than the text.
+        const { endOfFile, nextToken } = tokenizer({ css });
+        while (!endOfFile()) this.#readToken(nextToken());
     }
 
     #readToken([type, source, start, last, data]: CSSToken): void {
