@@ -236,6 +236,7 @@ describe("inline", () => {
             "<head><title>a</title><meta charset=UTF-8>":
                 "<head><title>a</title><meta charset=UTF-8>",
             "<html style=a:url(b)><p>": `<html ${style}><meta charset="utf-8"><p>`,
+            "<meta charset=utf8mb4>": '<meta charset="utf-8">',
             // The import map can come before this script.
             "<script type=module>1</script><meta charset=utf-8>":
                 '<meta charset="utf-8"><script type=module>1</script><meta charset=utf-8>',
