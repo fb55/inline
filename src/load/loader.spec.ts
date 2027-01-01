@@ -118,6 +118,8 @@ describe("loading", () => {
         while (uses < 200_000 && loading.take(0)) uses++;
 
         expect(uses).toBe(100_000);
+        // The text of the last one still fits.
+        expect(loading.take(1)).toBeDefined();
     });
 
     it("gives up on endless redirects and redirects to other schemes", async () => {
