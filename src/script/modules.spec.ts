@@ -137,7 +137,7 @@ describe("modules", () => {
             '<script type=importmap>{"imports":{"a":"/a.js","b":"/b.js","c":"/c.json"}}</script><script type=module>import "a"; import "b"; import "c" with { type: "json" }</script>',
             {
                 ...scripts(
-                    ["a.js", "export { a as default }"],
+                    ["a.js", String.raw`export { a as "d\u0065fault" }`],
                     ["b.js", "let b = { default: 1 }"],
                 ),
                 "c.json": ["application/json", "[]"],
@@ -246,6 +246,25 @@ describe("modules", () => {
         );
 
         expect(failures).toStrictEqual(["script a.js: The module has no type"]);
+    });
+
+    it("come from wherever the caller has them", async () => {
+        expect.hasAssertions();
+
+        const { failures, html } = await inline("app://a/", {
+            html: "<script type=module src=b.js></script>",
+            load: ({ pathname }) =>
+                new Response(pathname === "/b.js" ? "import './c.js'" : "1", {
+                    // Two headers, as `fetch` has them.
+                    headers: {
+                        "content-type":
+                            "text/plain;charset=utf-8, text/javascript",
+                    },
+                }),
+        });
+
+        expect(failures).toStrictEqual([]);
+        expect(html).toContain('"app://a/c.js":"data:text/javascript,1"');
     });
 
     it("are apart even if they have the same text", async () => {

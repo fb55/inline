@@ -150,11 +150,11 @@ describe("tags that only fit the original page", () => {
         });
     });
 
-    it("streams what follows a policy that it keeps", async () => {
+    it("streams a page that it does not have to hold back", async () => {
         expect.hasAssertions();
 
         const page =
-            "<meta charset=utf-8><meta http-equiv=content-security-policy content=a><p>";
+            "<meta charset=utf-8><meta http-equiv=content-security-policy content=a><template><p>";
         let text = "";
         let early = "";
 
@@ -170,7 +170,9 @@ describe("tags that only fit the original page", () => {
         }
 
         const stream = new InlineStream("https://example.com/", {
+            absoluteLinks: false,
             keepPolicies: true,
+            kinds: ["style"],
         });
         const result = ReadableStream.from(send()).pipeThrough(stream);
         for await (const part of result) text += Buffer.from(part).toString();
