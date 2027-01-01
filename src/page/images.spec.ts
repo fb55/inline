@@ -132,7 +132,7 @@ describe("images", () => {
         const result = await run(
             html,
             {
-                "a.m3u8": ["application/vnd.apple.mpegurl", "a.ts"],
+                "a.m3u8": ["", "a.ts"],
                 radio: ["audio/x-mpegurl", "b.mp3"],
             },
             { kinds: ["media"] },
