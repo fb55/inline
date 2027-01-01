@@ -8,6 +8,7 @@ export type {
     LoadFailure,
     PageOptions,
     ResourceKind,
+    ResourceUse,
 } from "./options.js";
 
 /**

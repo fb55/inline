@@ -451,4 +451,18 @@ describe("modules", () => {
             '<script defer src="data:text/javascript,import(new globalThis.URL(%22./b.js%22,globalThis.document.baseURI).href)"></script>',
         );
     });
+
+    it("are found by a script of a file that comes before them", async () => {
+        expect.hasAssertions();
+
+        const { html } = await inline("file:///page.html", {
+            html: "<script defer src=a.js></script><script type=module src=b.js></script>",
+            load: () => new Response(Buffer.from('import("./b.js")')),
+        });
+        const code = "data:text/javascript,import(%22inline:./b.js%22)";
+
+        expect(html).toBe(
+            `<script type="importmap">{"imports":{"inline:./b.js":"${code}"}}</script><script defer src="${code}"></script><script type=module>import "inline:./b.js";</script>`,
+        );
+    });
 });

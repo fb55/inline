@@ -55,7 +55,7 @@ const response = await fetch("https://example.com/");
 const page = response.body.pipeThrough(new InlineStream(response.url));
 ```
 
-`failures` and `removedPolicies` are properties of the stream. The import map has to come before the first script that may need it, so the stream holds output from the first such script `inline` recognizes, or from its enclosing `<template>`, until the end of the page. It also waits for a recognized module that imports nothing. A module whose `src` is already a `data:` URL can pass through earlier, even when it imports nothing. A classic script in which `inline` finds an `import()`, or which it can't read, counts too, unless it is external and has `defer` without `async`, or is in a plain `<template>`. After a content security policy in a `<meta>`, it does too, unless you set `keepPolicies`. Before the first such script, each `<template>` waits for its own end, so a page in one big shadow root comes all at once.
+`failures` and `removedPolicies` are properties of the stream. The import map has to come before the first script that may need it, so the stream holds output from the first such script `inline` recognizes, or from its enclosing `<template>`, until the end of the page. It also waits for a recognized module that imports nothing. A module whose `src` is already a `data:` URL can pass through earlier, even when it imports nothing. A classic script in which `inline` finds an `import()`, or which it can't read, counts too, unless it is in a plain `<template>`, or is external and has `defer` without `async` in a page that is not a file. After a content security policy in a `<meta>`, it does too, unless you set `keepPolicies`. Before the first such script, each `<template>` waits for its own end, so a page in one big shadow root comes all at once.
 
 ### Options
 
@@ -83,7 +83,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Modules** go into one import map before the first module or importer that `inline` recognizes, or before its enclosing `<template>`, each as a `data:` address, with everything they import by a written-out address. They run once each, in the same order, and `import.meta.url` stays the address they came from; in a page that is a file, it moves with the result. There, a relative `import()` in an external classic script resolves against the address of the page at that moment, unless the import map has the module: going to another directory with `history.pushState()` first can change which module loads. Only a function that a cycle of imports calls before its module has run sees a `data:` address. The address of an `import()` that is put together while the script runs stays as it is; a relative one can fail inside an inlined script. An `import()` made from a string, as with `new Function()`, or in a script whose address was already a `data:` one, can run before the import map; a later module with the same address can then fail offline, too. Inside a module, `import.meta.resolve` can fail too, and such an `import()` of a name ignores the scopes of the import map, so it can load another version or fail. If the import map of the page changes an address twice, an `import()` in an external classic script may load the wrong file.
 - **Stylesheets** become `<style>` elements and keep their `media`. Alternate and disabled stylesheets stay `<link>` elements with a `data:` address.
 - **`@import`** gets the stylesheet as a `data:` address. Its `layer`, `supports` and media list stay as they are.
-- **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
+- **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet, also in a custom property, where browsers go by the stylesheet with the `var()`. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
@@ -169,7 +169,7 @@ const dispatcher = new Agent({
 const { html } = await inline("https://example.com/", { dispatcher });
 ```
 
-- Scripts of the page end up in the result. Show it on an origin of its own, or leave `"script"` out of `kinds` and remove the scripts the page has.
+- Scripts of the page end up in the result, also those in attributes such as `onerror`. Show it on an origin of its own, or clean it with an HTML sanitizer.
 - `maxSize`, `maxTotalSize`, `timeout` and `signal` limit the work.
 
 ---

@@ -40,7 +40,7 @@ const FOREIGN_LINKS = ["href", "xlink:href"];
 
 /** The seconds and the address of a `<meta http-equiv="refresh">`. */
 const REFRESH =
-    /^(?<start>\s*[\d.]+(?:\s*[;,]|\s)\s*(?:url\s*=\s*)?)(?:"(?<double>[^"]+)|'(?<single>[^']+)|(?<bare>[^"'\s].*))/isu;
+    /^(?<start>\s*[\d.]+(?:\s*[;,]|\s)\s*(?:url\s*=\s*)?)(?:"(?<double>[^"]+)|'(?<single>[^']+)|(?<bare>(?!url\s*=)[^"'\s].*))/isu;
 
 /**
  * Change the addresses in the value of an attribute.

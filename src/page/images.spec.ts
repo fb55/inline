@@ -50,7 +50,7 @@ describe("images", () => {
         );
 
         expect(result.html).toBe(
-            '<img srcset="data:image/png,B%20b%2C 2x, http://site/missing.png 3x, data:image/png,A"><img srcset="missing.png">',
+            '<img srcset="data:image/png,B%20b%2C 2x, missing.png 3x, data:image/png,A"><img srcset="missing.png">',
         );
         expect(result.failures).toHaveLength(1);
     });
