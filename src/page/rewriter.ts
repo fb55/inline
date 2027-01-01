@@ -45,7 +45,7 @@ export class PageRewriter {
     /** Where the page gets its `<meta charset>`, unless it has one. */
     readonly #charset = new Place();
     #charsetPosition: number | undefined;
-    #hasImportMap = false;
+    #hasImportMap: boolean;
     /** Before the open `<template>`, as an import map may do nothing in it. */
     #beforeTemplate: Place | undefined;
 
@@ -56,6 +56,8 @@ export class PageRewriter {
     constructor(page: Page, declareCharset: boolean) {
         this.#page = page;
         if (!declareCharset) this.#charset.fill("");
+        // Without changes to scripts, none needs one.
+        this.#hasImportMap = !page.inlines("script") && !page.movesLinks;
         this.#parser = new Parser({
             onattribute: (name, value) => {
                 this.#attribute(name, value);

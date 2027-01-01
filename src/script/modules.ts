@@ -96,7 +96,9 @@ export class Modules {
                         : this.#map.resolve(specifier, base);
                 if (!address) return [];
                 this.#imported.set(this.#link(address), address);
-                if (loads && /^(?:file|https?):$/u.test(address.protocol)) {
+                // Others, such as `node:`, only work outside of browsers.
+                const schemes = [base.protocol, "file:", "http:", "https:"];
+                if (loads && schemes.includes(address.protocol)) {
                     const integrity = this.#map.findIntegrity(address);
                     this.#load({ address, integrity, isJson });
                 }

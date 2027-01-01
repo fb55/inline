@@ -57,7 +57,6 @@ function readImport(found: Import, code: string): ScriptReference | undefined {
  * @returns Whether it has.
  */
 export function hasDefault(code: string): boolean {
-    if (!/\bdefault\b/u.test(code)) return false;
     try {
         return parse(code)[1].some(
             (found) => "name" in found && found.name === "default",
