@@ -35,6 +35,7 @@ export interface HttpOptions extends BodyOptions {
  */
 function authorize({ password, username }: URL): Record<string, string> {
     if (username === "" && password === "") return {};
+    // Unlike `decodeURIComponent`, this doesn't throw for a lone `%`.
     const credentials = `${unescape(username)}:${unescape(password)}`;
     return {
         authorization: `Basic ${Buffer.from(credentials).toString("base64")}`,
@@ -134,6 +135,7 @@ export async function loadHttp(
                 body: await readBody(
                     response.body,
                     options,
+                    // `NaN` without the header, which is never too large.
                     Number(headers["content-length"]),
                 ),
             };
