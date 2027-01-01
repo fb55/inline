@@ -16,6 +16,16 @@ export interface MoveOptions {
 }
 
 /**
+ * Order the entries of a map by key.
+ *
+ * @param map - The map, in the order in which files arrived.
+ * @returns The entries, in the same order each time.
+ */
+function sort<Value>(map: ReadonlyMap<string, Value>): [string, Value][] {
+    return [...map].toSorted(([left], [right]) => (left < right ? -1 : 1));
+}
+
+/**
  * The modules of a page. Each becomes a `data:` address in an import map, and
  * scripts import them by name.
  */
@@ -155,13 +165,13 @@ export class Modules {
     }
 
     #printMap(isRemoved: boolean): string {
-        for (const [link, address] of this.#imported) {
+        for (const [link, address] of sort(this.#imported)) {
             const name = this.#name(address);
             if (name !== link) this.#added.set(name, link);
         }
         const inlined = new Map<string, Module>();
         const seen = new Set<string>();
-        for (const module of this.#modules.values()) {
+        for (const [, module] of sort(this.#modules)) {
             const name = this.#name(module.address);
             module.take();
             if (module.isInlined && !inlined.has(name)) {

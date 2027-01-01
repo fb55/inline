@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { describe, expect, it } from "vitest";
 
 import { inline } from "../index.js";
@@ -34,7 +36,7 @@ describe("modules", () => {
 
         expect(failures).toStrictEqual([]);
         expect(html).toBe(
-            `<p><script type="importmap">{"imports":{"http://site/js/a.js":"data:text/javascript,import %22http://site/js/b.js%22;export * from %22http://site/c.js%22;","http://site/js/b.js":"data:text/javascript,import %22http://site/js/a.js%22;","http://site/c.js":"data:text/javascript,import(%22http://site/js/b.js?x%22);","http://site/js/b.js?x":"data:text/javascript,import.meta.url=new globalThis.URL(%22js/b.js?x%22,globalThis.document.baseURI).href;import.meta.url;"}}</script><script type=module>import "http://site/js/a.js";</script>`,
+            `<p><script type="importmap">{"imports":{"http://site/c.js":"data:text/javascript,import(%22http://site/js/b.js?x%22);","http://site/js/a.js":"data:text/javascript,import %22http://site/js/b.js%22;export * from %22http://site/c.js%22;","http://site/js/b.js":"data:text/javascript,import %22http://site/js/a.js%22;","http://site/js/b.js?x":"data:text/javascript,import.meta.url=new globalThis.URL(%22js/b.js?x%22,globalThis.document.baseURI).href;import.meta.url;"}}</script><script type=module>import "http://site/js/a.js";</script>`,
         );
         expect(requests).toHaveLength(4);
     });
@@ -278,6 +280,34 @@ describe("modules", () => {
         },
     );
 
+    it.each(["https://a.test/", "file:///a.html"])(
+        "give %s the same text in whatever order they arrive",
+        async (page) => {
+            expect.hasAssertions();
+
+            const files: Record<string, string> = {
+                "/a.js": 'import "./c.js"',
+                "/b.js": 'import "./d.js"',
+            };
+            const pages = ["/a.js", "/b.js"].map(async (last) => {
+                const { html } = await inline(page, {
+                    html: "<script type=module src=a.js></script><script type=module src=b.js></script>",
+                    load: async ({ pathname }) => {
+                        if (pathname === last) await setTimeout(20);
+                        return new Response(files[pathname] ?? "", {
+                            headers: { "content-type": "text/javascript" },
+                        });
+                    },
+                });
+                return html;
+            });
+            const [first, second] = await Promise.all(pages);
+
+            expect(first).toContain("d.js");
+            expect(first).toBe(second);
+        },
+    );
+
     it("come from wherever the caller has them", async () => {
         expect.hasAssertions();
 
@@ -484,7 +514,7 @@ describe("modules", () => {
         const script = 'import("inline:./missing.js"); import("inline:./a.js")';
 
         expect(html).toBe(
-            `<script type="importmap">{"imports":{"inline:./missing.js":"./missing.js","inline:./a.js":"data:text/javascript,${script.replaceAll('"', "%22")}"}}</script><script type=module>import "inline:./a.js";</script><script>${script}</script>`,
+            `<script type="importmap">{"imports":{"inline:./a.js":"data:text/javascript,${script.replaceAll('"', "%22")}","inline:./missing.js":"./missing.js"}}</script><script type=module>import "inline:./a.js";</script><script>${script}</script>`,
         );
     });
 
