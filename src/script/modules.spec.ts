@@ -248,6 +248,28 @@ describe("modules", () => {
         expect(failures).toStrictEqual(["script a.js: The module has no type"]);
     });
 
+    it.each([
+        ["<script type=module src=/c/d.js></script>", "/c/d.js"],
+        ["<script type=module>import '/c/d.js'</script>", "/c/d.js"],
+        ["<script type=module src=c/d.js></script>", "c/d.js"],
+    ])(
+        "know where they are if a server has %s under several paths",
+        async (page, link) => {
+            expect.hasAssertions();
+
+            const { html } = await inline("https://a.test/b", {
+                absoluteLinks: false,
+                html: page,
+                load: () =>
+                    new Response("import.meta", {
+                        headers: { "content-type": "text/javascript" },
+                    }),
+            });
+
+            expect(html).toContain(`URL(%22${link}%22,`);
+        },
+    );
+
     it("come from wherever the caller has them", async () => {
         expect.hasAssertions();
 
