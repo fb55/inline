@@ -15,7 +15,7 @@ const { html, failures } = await inline("https://example.com/");
 await writeFile("example.html", html);
 ```
 
-What is inside works without a network. Frames, audio and video (unless you ask for them), what scripts load while they run, and what `failures` lists still need one. `inline` changes the tags that load or link to something, declares UTF-8 and drops a policy that would block what is inside; the rest of the page is copied as it is. It needs Node.js 22.19 or later, and no browser.
+What is inside works without a network. Frames, audio and video (unless you ask for them), what scripts load while they run, and what `failures` lists still need one. `inline` changes the tags that load or link to something, declares UTF-8 and drops every [content security policy](#what-happens-to-what) in a `<meta>`, as it may block what is inside; the rest of the page is copied as it is. If you pass a page as a string without a `<meta charset>`, add one that says UTF-8 before you save it. It needs Node.js 22.19 or later, and no browser.
 
 ## Command
 
