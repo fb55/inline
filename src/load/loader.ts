@@ -185,11 +185,11 @@ export class Loader {
      * @returns Whether there is one that the page can use.
      */
     async hasResources(): Promise<boolean> {
-        for (const ready of this.#loading) {
-            // oxlint-disable-next-line no-await-in-loop -- They all load at the same time already.
-            if (await ready) return true;
-        }
-        return false;
+        const found = this.#loading.map(async (ready) => {
+            if (!(await ready)) throw new Error("Not loaded");
+            return true;
+        });
+        return Promise.any(found).catch(() => false);
     }
 
     /** Stop everything that is still loading. */
@@ -227,13 +227,14 @@ export class Loader {
             return undefined;
         }
         const used = this.#used + (size ?? result.body.length);
-        if (used > this.#maxTotalSize || this.#uses >= MAX_USES) {
+        // An import takes nothing first, and its text once that is known.
+        const uses = this.#uses + ((size ?? 0) === 0 ? 1 : 0);
+        if (used > this.#maxTotalSize || uses > MAX_USES) {
             this.fail(address, kind, new RangeError(TOO_LARGE));
             return undefined;
         }
         this.#used = used;
-        // An import takes nothing first, and its text once that is known.
-        if ((size ?? 0) === 0) this.#uses++;
+        this.#uses = uses;
         return result;
     }
 
