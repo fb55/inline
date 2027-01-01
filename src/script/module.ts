@@ -38,10 +38,10 @@ export interface ModuleSource {
  */
 export class Module {
     readonly address: URL;
-    /** Settles once the module is there, and what it imports is on its way. */
-    readonly ready: Promise<void>;
     /** Whether the module goes into the page. Known once it is taken. */
     isInlined = false;
+    /** Whether something names the module from the root of its server. */
+    isRooted = false;
     readonly #loading: Loading;
     readonly #isJson: boolean;
     #code = "";
@@ -51,21 +51,14 @@ export class Module {
     /**
      * @param source - The module.
      * @param loader - Loads it.
-     * @param move - Gives a script the addresses it needs, and loads what it
-     *   imports.
      */
-    constructor(
-        { address, integrity, isJson }: ModuleSource,
-        loader: Loader,
-        move: (code: string, base: URL) => (() => string) | undefined,
-    ) {
+    constructor({ address, integrity, isJson }: ModuleSource, loader: Loader) {
         this.address = address;
         this.#isJson = isJson;
         this.#loading = loader.load(address, "script", (resource) => {
             checkModule(resource, isJson);
             checkIntegrity(resource, integrity);
         });
-        this.ready = this.#read(move);
     }
 
     /** Count the module towards what the page may use. */
@@ -100,7 +93,13 @@ export class Module {
         return toDataUrl("text/javascript", `export*from${name};${rest}`);
     }
 
-    async #read(
+    /**
+     * Read the module once it is there.
+     *
+     * @param move - Gives a script the addresses it needs, and loads what it
+     *   imports. The last one counts.
+     */
+    async read(
         move: (code: string, base: URL) => (() => string) | undefined,
     ): Promise<void> {
         const resource = await this.#loading.ready;
