@@ -215,8 +215,8 @@ export class Loader {
             return undefined;
         }
         this.#used = used;
-        // An import first takes nothing, to see if there is a stylesheet.
-        if (size !== 0) this.#uses++;
+        // An import takes nothing first, and its text once that is known.
+        if ((size ?? 0) === 0) this.#uses++;
         return result;
     }
 
