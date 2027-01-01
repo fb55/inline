@@ -250,6 +250,20 @@ describe("loading", () => {
         ]);
     });
 
+    it("checks no more than it may use", async () => {
+        expect.hasAssertions();
+
+        const refused = "<script src=a.js integrity=sha256-A></script>";
+        const html = `${refused}${refused}<script src=a.js></script>`;
+        const result = await run(
+            html,
+            { "a.js": ["", "1234"] },
+            { maxTotalSize: 8 },
+        );
+
+        expect(result.html).toBe(html);
+    });
+
     it("drops an answer that says it is too large", async () => {
         expect.hasAssertions();
 

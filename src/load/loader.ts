@@ -45,6 +45,8 @@ export class Loader {
     /** The bytes that arrived, also of what failed, and those of all uses. */
     #loaded = 0;
     #used = 0;
+    /** The bytes that were checked, for each use, also of what was no good. */
+    #checked = 0;
     #uses = 0;
     readonly #page: URL;
     readonly #resources = new Map<string, Promise<Resource>>();
@@ -117,11 +119,12 @@ export class Loader {
          * @param loading - The resource.
          * @returns The resource, if there is one.
          */
-        async function settle(
+        const settle = async (
             loading: Promise<Resource>,
-        ): Promise<Resource | undefined> {
+        ): Promise<Resource | undefined> => {
             try {
                 const loaded = await loading;
+                this.#countCheck(loaded.body.length);
                 check?.(loaded);
                 result = loaded;
                 return loaded;
@@ -130,7 +133,7 @@ export class Loader {
                     error instanceof Error ? error : new Error(String(error));
                 return undefined;
             }
-        }
+        };
 
         return {
             ready: settle(resource),
@@ -141,6 +144,18 @@ export class Loader {
     /** Stop everything that is still loading. */
     close(): void {
         this.#controller.abort();
+    }
+
+    /**
+     * Make sure that a page cannot have a file checked again and again.
+     *
+     * @param size - The bytes to check.
+     */
+    #countCheck(size: number): void {
+        if (this.#checked + size > this.#maxTotalSize) {
+            throw new RangeError(TOO_LARGE);
+        }
+        this.#checked += size;
     }
 
     /**
