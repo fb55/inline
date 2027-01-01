@@ -74,7 +74,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
-- **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large.
+- **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large. Playlists, which name other files, always do.
 - A resource that does not match its `integrity` attribute is not inlined.
 
 ## Files from elsewhere
