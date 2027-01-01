@@ -150,7 +150,10 @@ export class Stylesheet {
             const address =
                 file?.render() ??
                 (imported && Stylesheet.#renderImport(imported, path)) ??
-                (link && (isData ? link.href : this.#page.link(link)));
+                (link &&
+                    (isData
+                        ? link.href
+                        : this.#page.link(link, reference.address)));
             if (address !== undefined) {
                 const string = printString(address);
                 result += this.text.slice(position, start);
@@ -218,14 +221,16 @@ function startPart(
 ): Part {
     const { address: value, isFallback, isSpare, kind } = reference;
     const { base, isMoved, page } = context;
-    const isRelative = isMoved && !URL.canParse(value);
-    const full = isRelative ? URL.parse(value, base) : null;
+    const full = isMoved ? URL.parse(value, base) : null;
+    // A full address only changes if it names a part of the page.
+    const link =
+        full && (page.isPart(full) || !URL.canParse(value)) ? full : undefined;
     // Without a new link, only a file that could be loaded changes the text.
-    if (full) page.changesText = true;
+    if (link) page.changesText = true;
     const part: Part = {
         file: undefined,
         imported: undefined,
-        link: full ?? undefined,
+        link,
         reference,
     };
     const address = isSpare ? undefined : page.resolve(value, kind, base);

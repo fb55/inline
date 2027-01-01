@@ -98,7 +98,10 @@ function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
                 isModule: false,
                 loads: false,
             });
-            return keepAddress(move?.() ?? source, page.linkForScript(address));
+            return keepAddress(
+                move?.() ?? source,
+                page.link(address, tag.get("src") ?? tag.get("href")),
+            );
         },
     };
 }
