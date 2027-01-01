@@ -115,12 +115,12 @@ describe("images", () => {
         expect.hasAssertions();
 
         const result = await run(
-            "<img src=#a><base href=a.svg><img src=#a><img src=#><svg><feImage href=#a /></svg>",
+            "<img src=#a><base href=a.svg><img src=#a><img src=#><img src=' '><svg><feImage href=#a /></svg>",
             { "a.svg": ["image/svg+xml", "<svg/>"] },
         );
 
         expect(result.html).toBe(
-            '<img src=#a><base href=a.svg><img src="data:image/svg+xml,<svg/>#a"><img src=#><svg><feImage href=#a /></svg>',
+            '<img src=#a><base href=a.svg><img src="data:image/svg+xml,<svg/>#a"><img src=#><img src=" "><svg><feImage href=#a /></svg>',
         );
         expect(result.requests).toStrictEqual(["a.svg"]);
     });
@@ -128,18 +128,20 @@ describe("images", () => {
     it("leaves playlists, which name other files", async () => {
         expect.hasAssertions();
 
-        const html = "<video src=a.m3u8></video><audio src=radio></audio>";
+        const html =
+            "<video src=a.m3u8></video><audio src=b.m3u></audio><audio src=radio></audio>";
         const result = await run(
             html,
             {
-                "a.m3u8": ["", "a.ts"],
+                "a.m3u8": ["application/octet-stream", "a.ts"],
+                "b.m3u": ["", "b.mp3"],
                 radio: ["audio/x-mpegurl", "b.mp3"],
             },
             { kinds: ["media"] },
         );
 
         expect(result.html).toBe(html);
-        expect(result.failures).toHaveLength(2);
+        expect(result.failures).toHaveLength(3);
     });
 
     it("inlines audio and video if asked", async () => {
