@@ -88,6 +88,8 @@ describe("tags that only fit the original page", () => {
 
         const policy = "font-src https: data:";
         const { html, removedPolicies } = await inline("https://site.test/", {
+            // Otherwise, the new links alone change the style.
+            absoluteLinks: false,
             html: `<meta http-equiv="Content-Security-Policy" content="${policy}"><style>@font-face{font-family:Body;src:url(/a.woff2),url(/b.woff2),url(/c.woff)}</style>`,
             load: ({ pathname }) =>
                 pathname === "/c.woff"
