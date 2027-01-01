@@ -59,12 +59,15 @@ function printScript(tag: Tag, code: string, text?: string): string {
  * @returns The script with its address, once it is loaded.
  */
 function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
-    // Nothing runs in a plain `<template>`, and `defer` waits for the page.
+    // Nothing runs in a plain `<template>`, and `defer` waits for the page. In a
+    // file, such a script has to know the names in the import map.
     const mayNeedMap =
         tag.name === "script" &&
         !page.modules.isUsed &&
         !page.isInert &&
-        (tag.get("defer") === undefined || tag.get("async") !== undefined);
+        (tag.get("defer") === undefined ||
+            tag.get("async") !== undefined ||
+            address.protocol === "file:");
     let imports = false;
 
     function read({ body, charset }: Resource): string {
