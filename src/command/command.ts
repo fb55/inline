@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { type ParseArgsConfig, parseArgs } from "node:util";
 
-import { inline } from "../inline.js";
+import { inline } from "../index.js";
 import type { PageOptions, ResourceKind } from "../options.js";
 
 const USAGE = `Usage: inline [options] <address or file>
