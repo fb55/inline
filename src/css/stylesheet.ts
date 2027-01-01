@@ -248,6 +248,7 @@ function startPart(
             part.file = loadFallback(previous, () =>
                 page.loadAsUrl(address, kind),
             );
+            page.loader.expect(part.file.ready);
         }
     }
     return part;
