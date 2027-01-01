@@ -286,12 +286,15 @@ describe("modules", () => {
             expect.hasAssertions();
 
             const files: Record<string, string> = {
-                "/a.js": 'import "./c.js"',
-                "/b.js": 'import "./d.js"',
+                "/a.js": 'import "./c.js"; import "./shared.js"',
+                "/b.js": 'import "./d.js"; import "./shared.js"',
+                "/deep.js": "import.meta",
+                "/shared.js": 'import "./deep.js"',
             };
             const pages = ["/a.js", "/b.js"].map(async (last) => {
                 const { html } = await inline(page, {
-                    html: "<script type=module src=a.js></script><script type=module src=b.js></script>",
+                    absoluteLinks: false,
+                    html: "<script type=module src=/a.js></script><script type=module src=b.js></script>",
                     load: async ({ pathname }) => {
                         if (pathname === last) await setTimeout(20);
                         return new Response(files[pathname] ?? "", {
