@@ -130,7 +130,7 @@ describe("inline", () => {
         });
 
         expect(html).toMatch(
-            /^<script>"use strict";document\.currentScript&&this\.Object\.defineProperty\(document\.currentScript,"src",\{value:"http:[^"]+\/a\.js"\}\);\/\* A \*\/ 'use strict'\nalert\(/u,
+            /^<script>"use strict";document\.currentScript&&this\.Object\.defineProperty\(document\.currentScript,"src",\{value:new this\.URL\("a\.js",this\.document\.baseURI\)\.href\}\);\/\* A \*\/ 'use strict'\nalert\(/u,
         );
     });
 
