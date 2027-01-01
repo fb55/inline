@@ -51,7 +51,7 @@ export class Loader {
     #uses = 0;
     readonly #page: URL;
     readonly #resources = new Map<string, Promise<Resource>>();
-    readonly #allowsFiles: boolean;
+    #allowsFiles: boolean;
     readonly #failed = new Set<string>();
     /** Resources that wait for a free place, in order. */
     readonly #waiting = new Set<() => void>();
@@ -86,8 +86,12 @@ export class Loader {
      * @param address - The address of the page.
      * @returns The page.
      */
-    loadPage(address: URL): Promise<Resource> {
-        return this.#load(address, "page");
+    async loadPage(address: URL): Promise<Resource> {
+        const page = await this.#load(address, "page");
+        // The caller can answer with a page of the web.
+        this.#allowsFiles =
+            this.#options.files ?? page.address.protocol === "file:";
+        return page;
     }
 
     /**
