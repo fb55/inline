@@ -2,7 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { describe, expect, it } from "vitest";
 
-import { InlineStream } from "../index.js";
+import { InlineStream, inline } from "../index.js";
 import { files, run } from "../test/run.js";
 import { serve } from "../test/site.js";
 
@@ -81,6 +81,24 @@ describe("tags that only fit the original page", () => {
             `${policy}<img src="missing.png">`,
             `${policy}<img src="">`,
         ]);
+    });
+
+    it("drops a policy if only the last fallback font can be loaded", async () => {
+        expect.hasAssertions();
+
+        const policy = "font-src https: data:";
+        const { html, removedPolicies } = await inline("https://site.test/", {
+            html: `<meta http-equiv="Content-Security-Policy" content="${policy}"><style>@font-face{font-family:Body;src:url(/a.woff2),url(/b.woff2),url(/c.woff)}</style>`,
+            load: ({ pathname }) =>
+                pathname === "/c.woff"
+                    ? new Response("W", {
+                          headers: { "Content-Type": "font/woff" },
+                      })
+                    : new Response(null, { status: 404 }),
+        });
+
+        expect(html).toContain("data:font/woff,W");
+        expect(removedPolicies).toStrictEqual([policy]);
     });
 
     it("drops a content security policy if a style changes", async () => {
