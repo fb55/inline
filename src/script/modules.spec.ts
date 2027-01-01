@@ -252,6 +252,11 @@ describe("modules", () => {
         ["<script type=module src=/c/d.js></script>", "/c/d.js"],
         ["<script type=module>import '/c/d.js'</script>", "/c/d.js"],
         ["<script type=module src=c/d.js></script>", "c/d.js"],
+        [
+            "<script type=module src=/e.js></script><script type=module src=c/d.js></script>",
+            "c/d.js",
+        ],
+        ["<script type=module src=/c/e.js></script>", "/c/d.js"],
     ])(
         "know where they are if a server has %s under several paths",
         async (page, link) => {
@@ -260,10 +265,13 @@ describe("modules", () => {
             const { html } = await inline("https://a.test/b", {
                 absoluteLinks: false,
                 html: page,
-                load: () =>
-                    new Response("import.meta", {
-                        headers: { "content-type": "text/javascript" },
-                    }),
+                load: ({ pathname }) =>
+                    new Response(
+                        pathname === "/c/e.js"
+                            ? 'import"./d.js"'
+                            : "import.meta",
+                        { headers: { "content-type": "text/javascript" } },
+                    ),
             });
 
             expect(html).toContain(`URL(%22${link}%22,`);

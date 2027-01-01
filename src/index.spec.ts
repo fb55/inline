@@ -124,12 +124,13 @@ describe("inline", () => {
 
         const { html } = await inline("https://a.test/b", {
             absoluteLinks: false,
-            html: "<script src=https://a.test/c/d.js></script><script src=https://a.test//e.js></script>",
+            html: "<script src=https://a.test/c/d.js></script><script src=https://a.test//e.js></script><script src=' /f.js'></script>",
             load: () => new Response("currentScript"),
         });
 
         expect(html).toContain('URL("/c/d.js",');
         expect(html).toContain('URL("/.//e.js",');
+        expect(html).toContain('URL("/f.js",');
     });
 
     it("tells scripts where they came from", async () => {

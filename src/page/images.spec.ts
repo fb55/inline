@@ -44,15 +44,15 @@ describe("images", () => {
         expect.hasAssertions();
 
         const result = await run(
-            '<img src=a.png srcset="b.png 2x, /missing.png 3x"><img srcset="missing.png">',
+            '<img src=a.png srcset="b.png 2x, /missing.png 3x, gone.png 4x"><img srcset="missing.png">',
             images,
             { srcset: "all" },
         );
 
         expect(result.html).toBe(
-            '<img srcset="data:image/png,B%20b%2C 2x, /missing.png 3x, data:image/png,A"><img srcset="missing.png">',
+            '<img srcset="data:image/png,B%20b%2C 2x, /missing.png 3x, gone.png 4x, data:image/png,A"><img srcset="missing.png">',
         );
-        expect(result.failures).toHaveLength(1);
+        expect(result.failures).toHaveLength(2);
     });
 
     it("stops at the source that every browser shows", async () => {
@@ -125,21 +125,40 @@ describe("images", () => {
         expect(result.requests).toStrictEqual(["a.svg"]);
     });
 
+    it("leaves playlists, which name other files", async () => {
+        expect.hasAssertions();
+
+        const html = "<video src=a.m3u8></video><audio src=radio></audio>";
+        const result = await run(
+            html,
+            {
+                "a.m3u8": ["application/vnd.apple.mpegurl", "a.ts"],
+                radio: ["audio/x-mpegurl", "b.mp3"],
+            },
+            { kinds: ["media"] },
+        );
+
+        expect(result.html).toBe(html);
+        expect(result.failures).toHaveLength(2);
+    });
+
     it("inlines audio and video if asked", async () => {
         expect.hasAssertions();
 
         const result = await run(
-            "<video><source src=a.webm#t=5><track src=a.vtt></video><audio src=a.mp3></audio>",
+            "<video><source src=recording#t=5><track src=a.vtt></video><audio src=call></audio><audio src=a.mp3></audio>",
             {
                 "a.mp3": ["", "MP3"],
                 "a.vtt": ["", "WEBVTT"],
-                "a.webm": ["", "WEBM"],
+                // As `MediaRecorder` names them.
+                call: ['audio/mp4; codecs="mp4a.40.2, ac-3"', "CALL"],
+                recording: ["video/webm;codecs=vp8,opus", "WEBM"],
             },
             { kinds: ["media"] },
         );
 
         expect(result.html).toBe(
-            '<video><source src="data:video/webm,WEBM#t=5"><track src="data:text/vtt,WEBVTT"></video><audio src="data:audio/mpeg,MP3"></audio>',
+            '<video><source src="data:video/webm,WEBM#t=5"><track src="data:text/vtt,WEBVTT"></video><audio src="data:audio/mp4,CALL"></audio><audio src="data:audio/mpeg,MP3"></audio>',
         );
     });
 });

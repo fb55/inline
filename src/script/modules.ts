@@ -1,4 +1,5 @@
 import type { Page } from "../page/page.js";
+import type { Tag } from "../page/tag.js";
 import { printAddress, printString } from "./address.js";
 import { ImportMap } from "./import-map.js";
 import { findImports } from "./imports.js";
@@ -10,6 +11,8 @@ export interface MoveOptions {
     isModule: boolean;
     /** Whether to inline what it imports. */
     loads: boolean;
+    /** The address of a module as the page or a script has it. */
+    written?: string | undefined;
 }
 
 /**
@@ -21,11 +24,6 @@ export class Modules {
     isUsed = false;
     /** The `nonce` of the scripts, which the import map needs too. */
     nonce: string | undefined;
-    /**
-     * `/` if a script of the page names a module from the root of its server.
-     * Then no module goes by the path of the page.
-     */
-    #root = "";
     /** The import maps of the page. */
     readonly #map = new ImportMap();
     readonly #page: Page;
@@ -59,21 +57,16 @@ export class Modules {
      * Load the module of an element.
      *
      * @param address - The address.
-     * @param written - How the page names it.
-     * @param integrity - The integrity attribute.
+     * @param tag - The element.
      * @returns Writes the script that imports the module, once all modules are
      *   ready. There is none if the module could not be loaded.
      */
-    loadEntry(
-        address: URL,
-        written?: string,
-        integrity?: string,
-    ): () => string | undefined {
-        this.#findRoot(address, written);
+    loadEntry(address: URL, tag: Tag): () => string | undefined {
         const module = this.#load({
             address,
-            integrity: integrity ?? this.#map.findIntegrity(address),
+            integrity: tag.get("integrity") ?? this.#map.findIntegrity(address),
             isJson: false,
+            written: tag.get("src"),
         });
         return () =>
             module.isInlined
@@ -93,7 +86,7 @@ export class Modules {
     move(
         code: string,
         base: URL,
-        { isModule, loads }: MoveOptions,
+        { isModule, loads, written }: MoveOptions,
     ): (() => string) | undefined {
         const references = findImports(code, isModule);
         const usesMeta = references.some(
@@ -106,13 +99,15 @@ export class Modules {
                         ? null
                         : this.#map.resolve(specifier, base);
                 if (!address) return [];
-                this.#findRoot(address, specifier);
                 this.#imported.set(this.#link(address), address);
                 // Others, such as `node:`, only work outside of browsers.
                 const schemes = [base.protocol, "file:", "http:", "https:"];
                 if (loads && schemes.includes(address.protocol)) {
                     const integrity = this.#map.findIntegrity(address);
-                    this.#load({ address, integrity, isJson });
+                    // A relative one goes by the script around it.
+                    const isNear = specifier?.startsWith(".") === true;
+                    const name = isNear ? written : specifier;
+                    this.#load({ address, integrity, isJson, written: name });
                 }
                 return [{ address, end, start }];
             },
@@ -130,7 +125,7 @@ export class Modules {
             result += code.slice(position);
             if (!usesMeta) return result;
             const address = printAddress(
-                this.#page.link(base, this.#root),
+                this.#page.link(base, written),
                 "globalThis",
             );
             return addStart(result, `import.meta.url=${address};`);
@@ -205,10 +200,6 @@ export class Modules {
         return `<script type="importmap"${attributes}>${map}</script>${remove}`;
     }
 
-    #findRoot(address: URL, written?: string): void {
-        if (this.#page.link(address, written).startsWith("/")) this.#root = "/";
-    }
-
     /**
      * Load a module, unless it is there already.
      *
@@ -222,7 +213,11 @@ export class Modules {
         let module = this.#modules.get(key);
         if (!module) {
             module = new Module(source, this.#page.loader, (code, base) =>
-                this.move(code, base, { isModule: true, loads: true }),
+                this.move(code, base, {
+                    isModule: true,
+                    loads: true,
+                    written: source.written,
+                }),
             );
             this.#modules.set(key, module);
         }
