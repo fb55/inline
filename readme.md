@@ -136,7 +136,7 @@ const dispatcher = new Agent({
 const { html } = await inline("https://example.com/", { dispatcher });
 ```
 
-- Scripts of the page end up in the result. Show it on an origin of its own, or leave `"script"` out of `kinds` and remove the scripts the page has.
+- Scripts of the page end up in the result, also those in attributes such as `onerror`. Show it on an origin of its own, or clean it with an HTML sanitizer.
 - `maxSize`, `maxTotalSize`, `timeout` and `signal` limit the work.
 
 ---
