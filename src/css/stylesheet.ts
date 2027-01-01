@@ -43,6 +43,7 @@ export function checkStylesheet({ essence }: Resource): void {
  */
 function readCharset({ body, charset }: Resource): string | undefined {
     if (charset !== undefined) return charset;
+    // Enough for `@charset` with the longest name of an encoding.
     const start = Buffer.from(body.subarray(0, 128)).toString("latin1");
     const label = /^@charset "(?<label>[^"]*)";/u.exec(start)?.groups?.[
         "label"
