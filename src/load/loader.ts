@@ -210,7 +210,8 @@ export class Loader {
             return undefined;
         }
         this.#used = used;
-        this.#uses++;
+        // An import first takes nothing, to see if there is a stylesheet.
+        if (size !== 0) this.#uses++;
         return result;
     }
 
