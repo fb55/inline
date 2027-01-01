@@ -77,7 +77,7 @@ export function parseMediaType(
     try {
         // Two headers can arrive as one. Browsers go by the last. A list of
         // codecs can have a comma too.
-        const last = header?.split(/,(?=[^,;="]*\/)/u).at(-1) ?? "";
+        const last = header?.split(/,(?=[^,;]*\/)/u).at(-1) ?? "";
         // Each use repeats the type. No real one is this long.
         const { essence, params } = new MIMEType(last.slice(0, 200));
         return {
