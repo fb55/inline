@@ -105,7 +105,7 @@ describe("resources of stylesheets", () => {
         );
 
         expect(result.css).toMatch(
-            /url\("3\.woff"\),url\("data:font\/ttf,c"\)tech\(color-COLRv1\),url\("data:font\/ttf,4"\),url\("5\.ttf"\)/u,
+            /url\("\/3\.woff"\),url\("data:font\/ttf,c"\)tech\(color-COLRv1\),url\("data:font\/ttf,4"\),url\("\/5\.ttf"\)/u,
         );
         expect(result.requests.toSorted()).toStrictEqual([
             "1.woff2",

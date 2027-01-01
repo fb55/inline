@@ -115,10 +115,7 @@ export class Modules {
             }
             result += code.slice(position);
             if (!usesMeta) return result;
-            const address = printAddress(
-                this.#page.linkForScript(base),
-                "globalThis",
-            );
+            const address = printAddress(this.#page.link(base), "globalThis");
             return addStart(result, `import.meta.url=${address};`);
         };
     }
@@ -247,7 +244,11 @@ export class Modules {
      * @returns The address. If it is relative, it starts with a dot.
      */
     #link(address: URL): string {
-        const link = this.#page.linkForScript(address);
+        // On the web, scripts and import maps compare full addresses.
+        const link =
+            address.protocol === "file:"
+                ? this.#page.link(address)
+                : address.href;
         return URL.canParse(link) || /^\.{1,2}\//u.test(link)
             ? link
             : `./${link}`;

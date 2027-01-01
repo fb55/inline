@@ -50,6 +50,16 @@ describe("links", () => {
         ).resolves.toBe(
             '<a href="#a"><a href="#b"><a href="https://a.test/b/page?q">',
         );
+
+        // Charts name their filters so, as `#a` would be part of a `<base>`.
+        const chart = await inline("https://a.test/b", {
+            html: "<base href=/><p style='filter:url(/b#a)'><p style='filter:url(https://a.test/b#a)'>",
+            load: () => new Response(""),
+        });
+
+        expect(chart.html).toBe(
+            '<p style="filter:url(&quot;#a&quot;)"><p style="filter:url(&quot;#a&quot;)">',
+        );
     });
 
     it("resolve against the first <base>, which goes", async () => {
@@ -131,6 +141,7 @@ describe("links", () => {
         ["C:/a/page", "D:/b/", "file:///D:/b/e"],
         ["C:/a/page", "b/", "file:///b/e"],
         ["a/page", "a:b/", "./../a:b/e"],
+        ["a/page", "b//c/", "../b//c/e"],
     ])("of a file on %s lead to %s", async (page, directory, link) => {
         expect.hasAssertions();
 
