@@ -107,6 +107,19 @@ describe("loading", () => {
         expect(failures[0]?.address).toBe(`${base}a.png`);
     });
 
+    it("ends stylesheets that import each other, also if none fits", async () => {
+        expect.hasAssertions();
+
+        const address = new URL("https://a.test/a.css");
+        const loader = new Loader(address, { load: () => new Response("a") });
+        const loading = loader.load(address, "style");
+        await loading.ready;
+        let uses = 0;
+        while (uses < 200_000 && loading.take(0)) uses++;
+
+        expect(uses).toBe(100_000);
+    });
+
     it("gives up on endless redirects and redirects to other schemes", async () => {
         expect.hasAssertions();
 
