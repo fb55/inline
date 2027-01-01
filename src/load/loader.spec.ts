@@ -369,6 +369,8 @@ describe("loading", () => {
                     const body = new ReadableStream({
                         cancel() {
                             stopped.push(pathname);
+                            // As if a copy of the response was still open.
+                            return Promise.withResolvers<undefined>().promise;
                         },
                     });
                     const status = pathname === "/gone" ? 404 : 200;
@@ -379,7 +381,11 @@ describe("loading", () => {
         );
         await setTimeout(60);
 
-        expect(failures).toHaveLength(3);
+        expect(failures).toStrictEqual([
+            "image slow: The operation was aborted due to timeout",
+            "image gone: The loader answered 404",
+            "image late: The operation was aborted due to timeout",
+        ]);
         expect(stopped).toStrictEqual(["/gone", "/slow"]);
     });
 

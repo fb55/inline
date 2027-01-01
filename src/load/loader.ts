@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { parseMediaType } from "../encode/media-type.js";
 import type { InlineOptions, LoadFailure, ResourceKind } from "../options.js";
 import { cleanAddress, shareCredentials } from "./address.js";
-import { type BodyOptions, readBody } from "./body.js";
+import { type BodyOptions, drop, readBody } from "./body.js";
 import { loadFile } from "./file.js";
 import { loadHttp } from "./http.js";
 import type { Resource } from "./resource.js";
@@ -283,20 +283,19 @@ export class Loader {
         options: BodyOptions,
     ): Promise<Resource> {
         const address = response.url === "" ? requested : new URL(response.url);
+        // Cancels the body once nothing waits for it any more.
+        const body = response.body
+            ? Readable.fromWeb(response.body, { signal: options.signal })
+            : Readable.from([]);
         if (!response.ok) {
-            await response.body?.cancel();
+            drop(body);
             throw new Error(`The loader answered ${response.status}`);
         }
         return {
             ...parseMediaType(response.headers.get("content-type"), address),
             address,
             body: await readBody(
-                // Cancels the body once nothing waits for it any more.
-                response.body
-                    ? Readable.fromWeb(response.body, {
-                          signal: options.signal,
-                      })
-                    : Readable.from([]),
+                body,
                 options,
                 Number(response.headers.get("content-length")),
             ),
