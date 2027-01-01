@@ -151,7 +151,7 @@ function changeCharset(tag: Tag): undefined {
         tag.get("charset") === undefined
             ? ["content", "text/html; charset=utf-8"]
             : ["charset", "utf-8"];
-    if (/utf-?8/iu.test(tag.get(name) ?? "")) return;
+    if (/utf-?8\b/iu.test(tag.get(name) ?? "")) return;
     tag.set(name, { ready: Promise.resolve(), render: () => value });
 }
 
