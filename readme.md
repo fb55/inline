@@ -69,7 +69,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Scripts** become the text of their element. With `defer`, `async` or `onload`, which have no effect on text, the script becomes a `data:` address instead, so it still runs at the same time. Text that contains `</script` does so too. `document.currentScript.src` stays the address the script came from.
 - **Stylesheets** become `<style>` elements and keep their `media`. Alternate and disabled stylesheets stay `<link>` elements with a `data:` address.
 - **`@import`** gets the stylesheet as a `data:` address. Its `layer`, `supports` and media list stay as they are.
-- **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
+- **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against its own stylesheet, also in a custom property, where browsers go by the stylesheet with the `var()`. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - A resource that does not match its `integrity` attribute is not inlined.
 
