@@ -202,15 +202,14 @@ export class Page {
      * Write an address from elsewhere, such as a stylesheet, for the page.
      *
      * @param address - The address.
-     * @returns The address. From one file to another, it is relative.
+     * @returns The address. If links stay relative, so is this one, unless it
+     *   leads to another server.
      */
     link(address: URL): string {
         const { base } = this;
-        const isFile =
-            address.protocol === "file:" && base.protocol === "file:";
-        if (!isFile || this.movesLinks || address.host !== base.host) {
-            return address.href;
-        }
+        const isNear =
+            address.protocol === base.protocol && address.host === base.host;
+        if (this.movesLinks || !isNear) return address.href;
         // No relative address leads to another drive of Windows.
         const [from, to] = [base, address].map(
             ({ pathname }) => /^\/[a-z]:(?=\/|$)/iu.exec(pathname)?.[0],
@@ -226,6 +225,17 @@ export class Page {
         // Nothing would be the page itself, and a colon would end a scheme.
         const start = path === "" || path.includes(":") ? "./" : "";
         return `${start}${path}${address.search}${address.hash}`;
+    }
+
+    /**
+     * Write an address for a script. On the web, scripts compare addresses, so
+     * they get the full one.
+     *
+     * @param address - The address.
+     * @returns The address. From one file to another, it is relative.
+     */
+    linkForScript(address: URL): string {
+        return address.protocol === "file:" ? this.link(address) : address.href;
     }
 
     /**
