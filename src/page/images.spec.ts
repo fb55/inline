@@ -120,7 +120,7 @@ describe("images", () => {
         );
 
         expect(result.html).toBe(
-            '<img src=#a><base href=a.svg><img src="data:image/svg+xml,<svg/>#a"><img src=#><img src=" "><svg><feImage href=#a /></svg>',
+            '<img src=#a><base href=a.svg><img src="data:image/svg+xml,<svg/>#a"><img src=#><img src=\' \'><svg><feImage href=#a /></svg>',
         );
         expect(result.requests).toStrictEqual(["a.svg"]);
     });
