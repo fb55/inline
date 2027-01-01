@@ -108,6 +108,7 @@ export class Module {
         this.#code = decodeText(resource.body, "utf-8", "utf-8");
         if (this.#isJson) return;
         const base = new URL(resource.address);
+        // `import.meta.url` has the fragment. One from a redirect comes first.
         base.hash ||= this.address.hash;
         this.#move = move(this.#code, base);
     }
