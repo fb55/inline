@@ -166,11 +166,7 @@ function inlineClassic(tag: Tag, page: Page, address: URL): ContentRule {
  * @returns How to write the element.
  */
 function inlineModule(tag: Tag, page: Page, address: URL): ContentRule {
-    const print = page.modules.loadEntry(
-        address,
-        tag.get("src"),
-        tag.get("integrity"),
-    );
+    const print = page.modules.loadEntry(address, tag);
     return (text) => ({
         ready: Promise.all([page.modules.wait(), tag.wait()]),
         render() {

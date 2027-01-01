@@ -29,6 +29,8 @@ export interface ModuleSource {
     /** Whether it is imported as JSON. */
     isJson: boolean;
     integrity: string | undefined;
+    /** Its address as the page or a script has it. */
+    written: string | undefined;
 }
 
 /**

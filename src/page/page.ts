@@ -21,7 +21,8 @@ const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
  * @param file - The response.
  */
 function checkMedia({ essence }: Resource): void {
-    if (essence === "text/html") {
+    // A playlist names other files, by addresses that go by its own.
+    if (essence === "text/html" || essence.endsWith("mpegurl")) {
         throw new TypeError(`The type of the file is ${essence}`);
     }
 }
@@ -223,7 +224,7 @@ export class Page {
         const isNear =
             address.protocol === base.protocol && address.host === base.host;
         if (this.movesLinks || !isNear) return address.href;
-        const isRooted = written.startsWith("/") || URL.canParse(written);
+        const isRooted = /^\s*\//u.test(written) || URL.canParse(written);
         // On a server, this works from every path, as a 404 page needs.
         if (isRooted && address.protocol !== "file:") {
             const path = address.pathname.replace(/^\/(?=\/)/u, "/./");
