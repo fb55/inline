@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { inline } from "../index.js";
+import { type PageOptions, type ResourceUse, inline } from "../index.js";
 import { files, run } from "../test/run.js";
 import { type SiteFile, serve } from "../test/site.js";
 import { Loader } from "./loader.js";
@@ -15,7 +15,6 @@ describe("loading", () => {
     it("asks about every address, also after a redirect", async () => {
         expect.hasAssertions();
 
-        const asked: string[] = [];
         const site = await serve({
             ...files,
             "moved.js": (_request, response) => {
@@ -26,14 +25,18 @@ describe("loading", () => {
                 "<script src=moved.js></script><img src=image.png>",
             ],
         });
-        const { failures, html } = await inline(`${site.base}page`, {
-            allow({ pathname }, { kind }) {
-                asked.push(`${kind} ${pathname}`);
+        // The caller's functions can be methods.
+        class Policy implements PageOptions {
+            readonly asked: string[] = [];
+            allow({ pathname }: URL, { kind }: ResourceUse): Promise<boolean> {
+                this.asked.push(`${kind} ${pathname}`);
                 return Promise.resolve(pathname !== "/secret.js");
-            },
-        });
+            }
+        }
+        const policy = new Policy();
+        const { failures, html } = await inline(`${site.base}page`, policy);
 
-        expect(asked.toSorted()).toStrictEqual([
+        expect(policy.asked.toSorted()).toStrictEqual([
             "image /image.png",
             "page /page",
             "script /moved.js",

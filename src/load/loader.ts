@@ -44,7 +44,8 @@ export interface Loading {
  */
 export class Loader {
     readonly failures: LoadFailure[] = [];
-    readonly #options: InlineOptions & { maxSize: number };
+    readonly #options: InlineOptions;
+    readonly #maxSize: number;
     readonly #maxTotalSize: number;
     /** The bytes that arrived, also of what failed, and those of all uses. */
     #loaded = 0;
@@ -70,10 +71,11 @@ export class Loader {
     constructor(address: URL, options: InlineOptions) {
         this.#page = address;
         this.#allowsFiles = options.files ?? address.protocol === "file:";
-        this.#options = { ...options, maxSize: options.maxSize ?? 100 * MIB };
+        this.#options = options;
+        this.#maxSize = options.maxSize ?? 100 * MIB;
         this.#maxTotalSize = options.maxTotalSize ?? 256 * MIB;
         // Nothing is larger than `NaN`, so it would be no limit at all.
-        if (Number.isNaN(this.#options.maxSize + this.#maxTotalSize)) {
+        if (Number.isNaN(this.#maxSize + this.#maxTotalSize)) {
             throw new RangeError("A size limit is not a number");
         }
         this.#signal = AbortSignal.any([
@@ -259,7 +261,6 @@ export class Loader {
         kind: ResourceKind | "page",
         signal: AbortSignal,
     ): Promise<Resource> {
-        const { dispatcher, load, maxSize } = this.#options;
         const options: BodyOptions = {
             count: (size) => {
                 if (kind === "page") return;
@@ -269,7 +270,7 @@ export class Loader {
                     this.#controller.abort(new RangeError(TOO_LARGE));
                 }
             },
-            maxSize,
+            maxSize: this.#maxSize,
             signal,
         };
         // The option is about what the page uses.
@@ -282,7 +283,10 @@ export class Loader {
         }
         await this.#check(address, kind);
         signal.throwIfAborted();
-        const response = await load?.(new URL(address), { kind, signal });
+        const response = await this.#options.load?.(new URL(address), {
+            kind,
+            signal,
+        });
         if (response) return this.#readResponse(address, response, options);
         signal.throwIfAborted();
         if (address.protocol === "file:") {
@@ -295,13 +299,16 @@ export class Loader {
             ...options,
             accept: accepted[kind],
             check: (next) => this.#check(next, kind),
-            dispatcher,
+            dispatcher: this.#options.dispatcher,
         });
     }
 
     async #check(address: URL, kind: ResourceKind | "page"): Promise<void> {
-        const { allow } = this.#options;
-        if (allow && !(await allow(new URL(address), { kind }))) {
+        const options = this.#options;
+        if (
+            options.allow &&
+            !(await options.allow(new URL(address), { kind }))
+        ) {
             throw new Error("The address is not allowed");
         }
     }

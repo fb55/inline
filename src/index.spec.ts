@@ -235,6 +235,7 @@ describe("inline", () => {
                 "<head><title>a</title><meta charset=UTF-8>",
             "<html style=a:url(b)><p>": `<html ${style}><meta charset="utf-8"><p>`,
             [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
+            "<meta charset=utf8mb4>": '<meta charset="utf-8">',
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
         const results = await Promise.all(
