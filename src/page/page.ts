@@ -19,7 +19,8 @@ const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
  * @param file - The response.
  */
 function checkMedia({ essence }: Resource): void {
-    if (essence === "text/html") {
+    // A playlist names other files, by addresses that go by its own.
+    if (essence === "text/html" || essence.endsWith("mpegurl")) {
         throw new TypeError(`The type of the file is ${essence}`);
     }
 }

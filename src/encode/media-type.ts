@@ -24,6 +24,7 @@ const extensions: ReadonlyMap<string, string> = new Map([
     [".jpg", "image/jpeg"],
     [".js", "text/javascript"],
     [".jxl", "image/jxl"],
+    [".m3u8", "application/vnd.apple.mpegurl"],
     [".m4a", "audio/mp4"],
     [".m4v", "video/mp4"],
     [".mjs", "text/javascript"],
@@ -71,7 +72,8 @@ export function parseMediaType(
     address: URL,
 ): MediaType {
     try {
-        const { essence, params } = new MIMEType(header ?? "");
+        // Each use repeats the type. No real one is this long.
+        const { essence, params } = new MIMEType(header?.slice(0, 200) ?? "");
         return { charset: params.get("charset") ?? undefined, essence };
     } catch {
         // Browsers ignore a wrong header too.
