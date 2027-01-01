@@ -185,11 +185,11 @@ export class Loader {
      * @returns Whether there is one that the page can use.
      */
     async hasResources(): Promise<boolean> {
-        for (const ready of this.#loading) {
-            // oxlint-disable-next-line no-await-in-loop -- They all load at the same time already.
-            if (await ready) return true;
-        }
-        return false;
+        const found = this.#loading.map(async (ready) => {
+            if (!(await ready)) throw new Error("Not loaded");
+            return true;
+        });
+        return Promise.any(found).catch(() => false);
     }
 
     /** Stop everything that is still loading. */

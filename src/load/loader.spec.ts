@@ -120,6 +120,25 @@ describe("loading", () => {
         expect(uses).toBe(100_000);
     });
 
+    it("finds a resource that is there before an earlier one", async () => {
+        expect.hasAssertions();
+
+        const loader = new Loader(new URL("https://a.test/"), {
+            load: ({ pathname }) =>
+                pathname === "/slow"
+                    ? Promise.withResolvers<Response>().promise
+                    : new Response("a"),
+        });
+        loader.load(new URL("https://a.test/slow"), "image");
+        loader.load(new URL("https://a.test/fast"), "image");
+
+        await expect(
+            Promise.race([loader.hasResources(), setTimeout(100, "late")]),
+        ).resolves.toBe(true);
+
+        loader.close();
+    });
+
     it("gives up on endless redirects and redirects to other schemes", async () => {
         expect.hasAssertions();
 
