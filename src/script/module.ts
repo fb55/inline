@@ -45,6 +45,8 @@ export class Module {
     readonly #loading: Loading;
     readonly #isJson: boolean;
     #code = "";
+    /** Whether it has a default export. Known once a second name needs it. */
+    #hasDefault: boolean | undefined;
     /** Writes the script, if something in it changes. */
     #move: (() => string) | undefined;
 
@@ -87,9 +89,8 @@ export class Module {
      */
     printAlias(name: string, address?: string): string | undefined {
         if (this.#isJson) return this.#loading.take() && address;
-        const rest = hasDefault(this.#code)
-            ? `export{default}from${name};`
-            : "";
+        this.#hasDefault ??= hasDefault(this.#code);
+        const rest = this.#hasDefault ? `export{default}from${name};` : "";
         return toDataUrl("text/javascript", `export*from${name};${rest}`);
     }
 

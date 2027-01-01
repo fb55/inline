@@ -1,10 +1,13 @@
 import { setTimeout } from "node:timers/promises";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { inline } from "../index.js";
 import { run } from "../test/run.js";
 import type { SiteFile } from "../test/site.js";
+import { hasDefault } from "./imports.js";
+
+vi.mock(import("./imports.js"), { spy: true });
 
 /**
  * Files with JavaScript.
@@ -135,8 +138,10 @@ describe("modules", () => {
     it("have their default export under the names of the import map", async () => {
         expect.hasAssertions();
 
+        vi.mocked(hasDefault).mockClear();
+
         const { html } = await run(
-            '<script type=importmap>{"imports":{"a":"/a.js","b":"/b.js","c":"/c.json"}}</script><script type=module>import "a"; import "b"; import "c" with { type: "json" }</script>',
+            '<script type=importmap>{"imports":{"a":"/a.js","b":"/b.js","c":"/c.json","d":"/a.js"}}</script><script type=module>import "a"; import "b"; import "c" with { type: "json" }</script>',
             {
                 ...scripts(
                     ["a.js", String.raw`export { a as "d\u0065fault" }`],
@@ -147,8 +152,10 @@ describe("modules", () => {
         );
 
         expect(html).toContain(
-            '{"a":"data:text/javascript,export*from%22http://site/a.js%22;export{default}from%22http://site/a.js%22;","b":"data:text/javascript,export*from%22http://site/b.js%22;","c":"data:application/json,[]",',
+            '{"a":"data:text/javascript,export*from%22http://site/a.js%22;export{default}from%22http://site/a.js%22;","b":"data:text/javascript,export*from%22http://site/b.js%22;","c":"data:application/json,[]","d":"data:text/javascript,export*from%22http://site/a.js%22;export{default}from%22http://site/a.js%22;",',
         );
+        // Once for each module, not for each name.
+        expect(hasDefault).toHaveBeenCalledTimes(2);
     });
 
     it("stay different JSON files, and count each time", async () => {
