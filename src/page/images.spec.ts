@@ -125,6 +125,23 @@ describe("images", () => {
         expect(result.requests).toStrictEqual(["a.svg"]);
     });
 
+    it("leaves playlists, which name other files", async () => {
+        expect.hasAssertions();
+
+        const html = "<video src=a.m3u8></video><audio src=radio></audio>";
+        const result = await run(
+            html,
+            {
+                "a.m3u8": ["application/vnd.apple.mpegurl", "a.ts"],
+                radio: ["audio/x-mpegurl", "b.mp3"],
+            },
+            { kinds: ["media"] },
+        );
+
+        expect(result.html).toBe(html);
+        expect(result.failures).toHaveLength(2);
+    });
+
     it("inlines audio and video if asked", async () => {
         expect.hasAssertions();
 
