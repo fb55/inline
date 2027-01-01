@@ -56,7 +56,8 @@ export function parseMediaType(
     address: URL,
 ): MediaType {
     try {
-        const { essence, params } = new MIMEType(header ?? "");
+        // Each use repeats the type. No real one is this long.
+        const { essence, params } = new MIMEType(header?.slice(0, 200) ?? "");
         return { charset: params.get("charset") ?? undefined, essence };
     } catch {
         // Browsers ignore a wrong header too.

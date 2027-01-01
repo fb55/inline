@@ -219,6 +219,33 @@ describe("loading", () => {
         expect(refused.failures).toHaveLength(1);
     });
 
+    it("keeps a page of the web from files, whatever the caller asked for", async () => {
+        expect.hasAssertions();
+
+        const { base } = await serve({
+            page: ["text/html", "<img src=file:///a.png>"],
+        });
+        const { failures } = await inline("file:///page.html", {
+            load: (_address, { kind }) =>
+                kind === "page" ? fetch(`${base}page`) : new Response("A"),
+        });
+
+        expect(failures.map(({ error }) => error.message)).toStrictEqual([
+            "The page may not use files",
+        ]);
+    });
+
+    it("does not repeat a type of any length", async () => {
+        expect.hasAssertions();
+
+        const type = `image/png;charset=${"x".repeat(999)}`;
+        const { html } = await run("<img src=image>", { image: [type, "A"] });
+
+        expect(html).toMatch(
+            /^<img src="data:image\/png;charset=x{1,200},A">$/u,
+        );
+    });
+
     it("keeps to the size limits", async () => {
         expect.hasAssertions();
 
