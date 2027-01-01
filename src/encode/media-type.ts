@@ -74,8 +74,9 @@ export function parseMediaType(
     address: URL,
 ): MediaType {
     try {
-        // Two headers can arrive as one. Browsers go by the last.
-        const last = header?.split(",").at(-1) ?? "";
+        // Two headers can arrive as one. Browsers go by the last. A list of
+        // codecs can have a comma too.
+        const last = header?.split(/,(?=[^,;="]*\/)/u).at(-1) ?? "";
         const { essence, params } = new MIMEType(last);
         return {
             charset: params.get("charset") ?? undefined,
