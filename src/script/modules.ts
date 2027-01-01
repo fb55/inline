@@ -39,6 +39,8 @@ export class Modules {
     readonly #page: Page;
     /** All modules by address, and by how they are checked. */
     readonly #modules = new Map<string, Module>();
+    /** Settles once all of them are ready, as far as they are known. */
+    #ready: Promise<unknown> = Promise.resolve();
     /** What scripts import, by its link. */
     readonly #imported = new Map<string, URL>();
     /** What inline adds to the import map, by name. Empty until it is written. */
@@ -144,10 +146,12 @@ export class Modules {
 
     /** Wait for all modules, also those that others import. */
     async wait(): Promise<void> {
-        // The list grows on the way.
-        for (const module of this.#modules.values()) {
+        let ready: unknown;
+        // More can come on the way.
+        while (ready !== this.#ready) {
+            ready = this.#ready;
             // oxlint-disable-next-line no-await-in-loop -- They all load at the same time already.
-            await module.ready;
+            await ready;
         }
     }
 
@@ -230,6 +234,7 @@ export class Modules {
                 }),
             );
             this.#modules.set(key, module);
+            this.#ready = Promise.all([this.#ready, module.ready]);
         }
         return module;
     }
