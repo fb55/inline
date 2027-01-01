@@ -240,6 +240,7 @@ describe("inline", () => {
             "<script type=module>1</script><meta charset=utf-8>":
                 '<meta charset="utf-8"><script type=module>1</script><meta charset=utf-8>',
             [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
+            "<meta charset=utf8mb4>": '<meta charset="utf-8">',
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
         const results = await Promise.all(
