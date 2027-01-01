@@ -163,7 +163,9 @@ export class Stylesheet {
         // Browsers skip a stylesheet inside itself.
         const text = path.includes(stylesheet) ? "" : stylesheet.render(path);
         // What is inside is written once more for each stylesheet around it.
-        if (!imported.take(Buffer.byteLength(text))) return undefined;
+        if (text !== "" && !imported.take(Buffer.byteLength(text))) {
+            return undefined;
+        }
         return textToDataUrl("text/css", text);
     }
 }

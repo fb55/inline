@@ -219,16 +219,19 @@ describe("resources of stylesheets", () => {
         ]);
     });
 
-    it("counts each import as one use", async () => {
-        expect.hasAssertions();
+    it.each(["a{}", ""])(
+        "counts each import of '%s' as one use",
+        async (text) => {
+            expect.hasAssertions();
 
-        const { failures } = await run(
-            `<style>${"@import 'a.css';".repeat(50_001)}</style>`,
-            { "a.css": ["text/css", "a{}"] },
-        );
+            const { failures } = await run(
+                `<style>${"@import 'a.css';".repeat(50_001)}</style>`,
+                { "a.css": ["text/css", text] },
+            );
 
-        expect(failures).toStrictEqual([]);
-    });
+            expect(failures).toStrictEqual([]);
+        },
+    );
 
     it("counts the bytes of a stylesheet, not its characters", async () => {
         expect.hasAssertions();
