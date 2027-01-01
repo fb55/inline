@@ -262,6 +262,15 @@ describe("loading", () => {
         );
 
         expect(result.html).toBe(html);
+
+        // For an image, that is only its type.
+        const images = await run(
+            "<img src=page><img src=page><img src=image.png>",
+            { page: ["text/html", "1234"] },
+            { maxTotalSize: 8 },
+        );
+
+        expect(images.html).toContain('"data:image/png,PNG"');
     });
 
     it("drops an answer that says it is too large", async () => {

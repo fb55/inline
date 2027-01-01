@@ -124,7 +124,10 @@ export class Loader {
         ): Promise<Resource | undefined> => {
             try {
                 const loaded = await loading;
-                this.#countCheck(loaded.body.length);
+                // Of other files, only the type is checked.
+                if (kind === "script" || kind === "style") {
+                    this.#countCheck(loaded.body.length);
+                }
                 check?.(loaded);
                 result = loaded;
                 return loaded;
