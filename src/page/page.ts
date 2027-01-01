@@ -1,4 +1,3 @@
-// oxlint-disable import/max-dependencies -- All that the elements of a page share.
 import type { Stylesheet } from "../css/stylesheet.js";
 import { toDataUrl } from "../encode/data-url.js";
 import { printMediaType } from "../encode/media-type.js";
