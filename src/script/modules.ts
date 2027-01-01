@@ -115,7 +115,7 @@ export class Modules {
             }
             result += code.slice(position);
             if (!usesMeta) return result;
-            const address = printAddress(this.#link(base), "globalThis");
+            const address = printAddress(this.#page.link(base), "globalThis");
             return addStart(result, `import.meta.url=${address};`);
         };
     }

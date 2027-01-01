@@ -34,7 +34,7 @@ describe("modules", () => {
 
         expect(failures).toStrictEqual([]);
         expect(html).toBe(
-            `<p><script type="importmap">{"imports":{"http://site/js/a.js":"data:text/javascript,import %22http://site/js/b.js%22;export * from %22http://site/c.js%22;","http://site/js/b.js":"data:text/javascript,import %22http://site/js/a.js%22;","http://site/c.js":"data:text/javascript,import(%22http://site/js/b.js?x%22);","http://site/js/b.js?x":"data:text/javascript,import.meta.url=%22http://site/js/b.js?x%22;import.meta.url;"}}</script><script type=module>import "http://site/js/a.js";</script>`,
+            `<p><script type="importmap">{"imports":{"http://site/js/a.js":"data:text/javascript,import %22http://site/js/b.js%22;export * from %22http://site/c.js%22;","http://site/js/b.js":"data:text/javascript,import %22http://site/js/a.js%22;","http://site/c.js":"data:text/javascript,import(%22http://site/js/b.js?x%22);","http://site/js/b.js?x":"data:text/javascript,import.meta.url=new globalThis.URL(%22js/b.js?x%22,globalThis.document.baseURI).href;import.meta.url;"}}</script><script type=module>import "http://site/js/a.js";</script>`,
         );
         expect(requests).toHaveLength(4);
     });
@@ -81,7 +81,7 @@ describe("modules", () => {
         );
 
         expect(html).toContain(
-            '"http://site/a.js#b":"data:text/javascript,import.meta.url=%22http://site/a.js%23b%22;import.meta"',
+            '"http://site/a.js#b":"data:text/javascript,import.meta.url=new globalThis.URL(%22a.js%23b%22,globalThis.document.baseURI).href;import.meta"',
         );
     });
 
