@@ -21,6 +21,11 @@ export class Modules {
     isUsed = false;
     /** The `nonce` of the scripts, which the import map needs too. */
     nonce: string | undefined;
+    /**
+     * `/` if a script of the page names a module from the root of its server.
+     * Then no module goes by the path of the page.
+     */
+    #root = "";
     /** The import maps of the page. */
     readonly #map = new ImportMap();
     readonly #page: Page;
@@ -54,11 +59,17 @@ export class Modules {
      * Load the module of an element.
      *
      * @param address - The address.
+     * @param written - How the page names it.
      * @param integrity - The integrity attribute.
      * @returns Writes the script that imports the module, once all modules are
      *   ready. There is none if the module could not be loaded.
      */
-    loadEntry(address: URL, integrity?: string): () => string | undefined {
+    loadEntry(
+        address: URL,
+        written?: string,
+        integrity?: string,
+    ): () => string | undefined {
+        this.#findRoot(address, written);
         const module = this.#load({
             address,
             integrity: integrity ?? this.#map.findIntegrity(address),
@@ -95,6 +106,7 @@ export class Modules {
                         ? null
                         : this.#map.resolve(specifier, base);
                 if (!address) return [];
+                this.#findRoot(address, specifier);
                 this.#imported.set(this.#link(address), address);
                 // Others, such as `node:`, only work outside of browsers.
                 const schemes = [base.protocol, "file:", "http:", "https:"];
@@ -117,7 +129,10 @@ export class Modules {
             }
             result += code.slice(position);
             if (!usesMeta) return result;
-            const address = printAddress(this.#page.link(base), "globalThis");
+            const address = printAddress(
+                this.#page.link(base, this.#root),
+                "globalThis",
+            );
             return addStart(result, `import.meta.url=${address};`);
         };
     }
@@ -188,6 +203,10 @@ export class Modules {
             ? `<script${attributes}>document.currentScript.previousSibling.remove();document.currentScript.remove()</script>`
             : "";
         return `<script type="importmap"${attributes}>${map}</script>${remove}`;
+    }
+
+    #findRoot(address: URL, written?: string): void {
+        if (this.#page.link(address, written).startsWith("/")) this.#root = "/";
     }
 
     /**
