@@ -134,6 +134,7 @@ export async function loadHttp(
                 body: await readBody(
                     response.body,
                     options,
+                    // `NaN` without the header, which is never too large.
                     Number(headers["content-length"]),
                 ),
             };
