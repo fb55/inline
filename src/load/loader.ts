@@ -227,13 +227,14 @@ export class Loader {
             return undefined;
         }
         const used = this.#used + (size ?? result.body.length);
-        if (used > this.#maxTotalSize || this.#uses >= MAX_USES) {
+        // An import takes nothing first, and its text once that is known.
+        const uses = this.#uses + ((size ?? 0) === 0 ? 1 : 0);
+        if (used > this.#maxTotalSize || uses > MAX_USES) {
             this.fail(address, kind, new RangeError(TOO_LARGE));
             return undefined;
         }
         this.#used = used;
-        // An import takes nothing first, and its text once that is known.
-        if ((size ?? 0) === 0) this.#uses++;
+        this.#uses = uses;
         return result;
     }
 

@@ -118,6 +118,8 @@ describe("loading", () => {
         while (uses < 200_000 && loading.take(0)) uses++;
 
         expect(uses).toBe(100_000);
+        // The text of the last one still fits.
+        expect(loading.take(1)).toBeDefined();
     });
 
     it("finds a resource that is there before an earlier one", async () => {
