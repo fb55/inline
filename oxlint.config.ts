@@ -207,9 +207,6 @@ export default defineConfig({
             "error",
             { onlyFunctionsWithAsyncKeyword: true },
         ],
-        // Ceilings at the largest function today, the constructor; lower them as it is split.
-        "max-statements": ["error", 23],
-        "max-lines-per-function": ["error", 114],
         // Files over 500 lines need a strong reason.
         "max-lines": [
             "error",
@@ -224,20 +221,18 @@ export default defineConfig({
             "promise/prefer-await-to-callbacks",
             // Its hits return early from a callback after an error, on purpose.
             "node/callback-return",
-            // `Inline` is an `EventEmitter`, as before.
-            "unicorn/prefer-event-target",
         ),
         // Contradicts unicorn/prefer-ternary.
         ...off("no-ternary"),
         // Inline runs in Node.js: it reads files and is an `EventEmitter`.
         ...off("import/no-nodejs-modules"),
-        // Use the type-aware rule so returning an existing promise also counts.
+        // The type-aware rule below also accepts functions that return a promise.
         "require-await": "off",
         "typescript/require-await": "error",
         ...off(
             // `let x = undefined` would contradict unicorn/no-useless-undefined.
             "init-declarations",
-            // Oxfmt sorts imports.
+            // Contradicts oxfmt, which sorts the imports.
             "sort-imports",
             // The public API is named exports, declared where they are defined.
             "import/no-named-export",
@@ -286,25 +281,19 @@ export default defineConfig({
             rules: off(
                 // The tests write their files once, before they run.
                 "node/no-sync",
-                // The tests check the module's exports through its namespace.
-                "import/no-namespace",
-                "import/namespace",
                 // The tests wait for callbacks and a server, which only take callbacks.
                 "promise/avoid-new",
-                // Statement counts and lengths of test suites say little.
-                "max-statements",
-                "max-lines-per-function",
             ),
+        },
+        {
+            // Declares untyped dependencies. The report starts at the first byte, where no inline exception reaches.
+            files: ["src/modules.d.ts"],
+            rules: off("import/unambiguous"),
         },
         {
             files: ["*.config.ts"],
             // Rules and options are grouped by topic, not sorted.
             rules: off("sort-keys"),
-        },
-        {
-            // Declarations of untyped dependencies.
-            files: ["**/*.d.ts"],
-            rules: off("import/unambiguous"),
         },
     ],
 });

@@ -4,6 +4,7 @@ declare module "cornet" {
     import type { EventEmitter } from "node:events";
 
     /** A DOM handler that calls back for each element matching a selector. */
+    // oxlint-disable-next-line unicorn/prefer-event-target -- cornet 2 extends it.
     export default class Cornet extends EventEmitter {
         constructor(options?: object);
         // oxlint-disable-next-line typescript/no-explicit-any -- inline types the domhandler 2 nodes itself.
