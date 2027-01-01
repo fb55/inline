@@ -1,5 +1,3 @@
-import { posix } from "node:path";
-
 import type { Stylesheet } from "../css/stylesheet.js";
 import { toDataUrl } from "../encode/data-url.js";
 import { printMediaType } from "../encode/media-type.js";
@@ -11,8 +9,6 @@ import type { PendingValue, Tag } from "./tag.js";
 
 // oxlint-disable-next-line no-script-url -- Listed so that nothing loads it.
 const JAVASCRIPT = "javascript:";
-
-const { dirname, relative } = posix;
 
 /** Schemes with nothing to load, or nothing that can be loaded again. */
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
@@ -94,7 +90,7 @@ export class Page {
         this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";
         this.keepsPolicies = keepPolicies;
-        this.ownLink = this.link(address);
+        this.ownLink = address.href;
     }
 
     /**
@@ -144,11 +140,9 @@ export class Page {
         const address = /^\s*#?\s*$/u.test(value)
             ? null
             : URL.parse(value, base);
-        // Other fragments are parts of the page, unless the `<base>` is a file.
-        const isPart =
-            /^\s*#/u.test(value) &&
-            address?.href.replace(/#.*/u, "") === this.#address.href;
-        return address === null || isPart || LOCAL.has(address.protocol)
+        return address === null ||
+            this.isPart(address) ||
+            LOCAL.has(address.protocol)
             ? undefined
             : address;
     }
@@ -182,43 +176,53 @@ export class Page {
     }
 
     /**
+     * Tell if an address names a part of the page.
+     *
+     * @param address - The address.
+     * @returns Whether it is that of the page, with a fragment.
+     */
+    isPart({ href }: URL): boolean {
+        return href.startsWith(`${this.ownLink}#`);
+    }
+
+    /**
      * Write an address from elsewhere, such as a stylesheet, for the page.
      *
      * @param address - The address.
-     * @returns The address. If links stay relative, so is this one, unless it
-     *   leads to another server.
+     * @param written - How it was written there.
+     * @returns The address, or just the fragment if it names a part of the
+     *   page. If links stay relative, so is this one, unless it leads to
+     *   another server.
      */
-    link(address: URL): string {
+    link(address: URL, written = ""): string {
+        if (this.isPart(address)) {
+            return address.href.slice(this.ownLink.length);
+        }
         const { base } = this;
         const isNear =
             address.protocol === base.protocol && address.host === base.host;
         if (this.movesLinks || !isNear) return address.href;
+        // On a server, this works from every path, as a 404 page needs.
+        if (written.startsWith("/") && address.protocol !== "file:") {
+            return written;
+        }
+        const from = base.pathname.split("/");
+        const to = address.pathname.split("/");
+        const last = Math.min(from.length, to.length) - 1;
+        const same = from.findIndex(
+            (name, index) => index === last || name !== to[index],
+        );
         // No relative address leads to another drive of Windows.
-        const [from, to] = [base, address].map(
-            ({ pathname }) => /^\/[a-z]:(?=\/|$)/iu.exec(pathname)?.[0],
-        );
-        if (from !== to) return address.href;
-        const nameStart = address.pathname.lastIndexOf("/") + 1;
-        const directory = relative(
-            dirname(`${base.pathname}.`),
-            address.pathname.slice(0, nameStart),
-        );
+        const names = [from[1], to[1]];
+        if (same === 1 && names.some((name) => /^[a-z]:$/iu.test(name))) {
+            return address.href;
+        }
         const path =
-            (directory && `${directory}/`) + address.pathname.slice(nameStart);
-        // Nothing would be the page itself, and a colon would end a scheme.
-        const start = path === "" || path.includes(":") ? "./" : "";
+            "../".repeat(from.length - 1 - same) + to.slice(same).join("/");
+        // Nothing would be the page itself, a slash would start at the root, and
+        // a colon would end a scheme.
+        const start = /^(?:$|\/)|:/u.test(path) ? "./" : "";
         return `${start}${path}${address.search}${address.hash}`;
-    }
-
-    /**
-     * Write an address for a script. On the web, scripts compare addresses, so
-     * they get the full one.
-     *
-     * @param address - The address.
-     * @returns The address. From one file to another, it is relative.
-     */
-    linkForScript(address: URL): string {
-        return address.protocol === "file:" ? this.link(address) : address.href;
     }
 
     /**
@@ -230,16 +234,13 @@ export class Page {
      */
     move(value: string): string | undefined {
         const address = URL.parse(value, this.base);
-        if (!address) return undefined;
+        if (!address || !this.movesLinks) return undefined;
         const link = this.link(address);
         // Without a `<base>`, an empty address stays the page, wherever it is.
         if (value.trim() === "" && link === this.ownLink) return undefined;
-        const hash = link.indexOf("#");
-        if (hash !== -1 && link.slice(0, hash) === this.ownLink) {
-            const fragment = link.slice(hash);
-            return fragment === value ? undefined : fragment;
-        }
-        return URL.parse(value)?.href === link ? undefined : link;
+        return link === value || URL.parse(value)?.href === link
+            ? undefined
+            : link;
     }
 }
 
