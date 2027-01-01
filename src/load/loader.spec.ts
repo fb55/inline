@@ -250,6 +250,20 @@ describe("loading", () => {
         ]);
     });
 
+    it("checks no more than it may use", async () => {
+        expect.hasAssertions();
+
+        const refused = "<script src=a.js integrity=sha256-A></script>";
+        const html = `${refused}${refused}<script src=a.js></script>`;
+        const result = await run(
+            html,
+            { "a.js": ["", "1234"] },
+            { maxTotalSize: 8 },
+        );
+
+        expect(result.html).toBe(html);
+    });
+
     it("drops an answer that says it is too large", async () => {
         expect.hasAssertions();
 
@@ -369,6 +383,8 @@ describe("loading", () => {
                     const body = new ReadableStream({
                         cancel() {
                             stopped.push(pathname);
+                            // As if a copy of the response was still open.
+                            return Promise.withResolvers<undefined>().promise;
                         },
                     });
                     const status = pathname === "/gone" ? 404 : 200;
@@ -379,7 +395,11 @@ describe("loading", () => {
         );
         await setTimeout(60);
 
-        expect(failures).toHaveLength(3);
+        expect(failures).toStrictEqual([
+            "image slow: The operation was aborted due to timeout",
+            "image gone: The loader answered 404",
+            "image late: The operation was aborted due to timeout",
+        ]);
         expect(stopped).toStrictEqual(["/gone", "/slow"]);
     });
 

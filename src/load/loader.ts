@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { parseMediaType } from "../encode/media-type.js";
 import type { InlineOptions, LoadFailure, ResourceKind } from "../options.js";
 import { cleanAddress, shareCredentials } from "./address.js";
-import { type BodyOptions, readBody } from "./body.js";
+import { type BodyOptions, drop, readBody } from "./body.js";
 import { loadFile } from "./file.js";
 import { loadHttp } from "./http.js";
 import type { Resource } from "./resource.js";
@@ -49,6 +49,8 @@ export class Loader {
     /** The bytes that arrived, also of what failed, and those of all uses. */
     #loaded = 0;
     #used = 0;
+    /** The bytes that were checked, for each use, also of what was no good. */
+    #checked = 0;
     #uses = 0;
     readonly #page: URL;
     readonly #resources = new Map<string, Promise<Resource>>();
@@ -121,11 +123,12 @@ export class Loader {
          * @param loading - The resource.
          * @returns The resource, if there is one.
          */
-        async function settle(
+        const settle = async (
             loading: Promise<Resource>,
-        ): Promise<Resource | undefined> {
+        ): Promise<Resource | undefined> => {
             try {
                 const loaded = await loading;
+                this.#countCheck(loaded.body.length);
                 check?.(loaded);
                 result = loaded;
                 return loaded;
@@ -134,7 +137,7 @@ export class Loader {
                     error instanceof Error ? error : new Error(String(error));
                 return undefined;
             }
-        }
+        };
 
         return {
             ready: settle(resource),
@@ -166,6 +169,18 @@ export class Loader {
     /** Stop everything that is still loading. */
     close(): void {
         this.#controller.abort();
+    }
+
+    /**
+     * Make sure that a page cannot have a file checked again and again.
+     *
+     * @param size - The bytes to check.
+     */
+    #countCheck(size: number): void {
+        if (this.#checked + size > this.#maxTotalSize) {
+            throw new RangeError(TOO_LARGE);
+        }
+        this.#checked += size;
     }
 
     /**
@@ -294,20 +309,19 @@ export class Loader {
         options: BodyOptions,
     ): Promise<Resource> {
         const address = response.url === "" ? requested : new URL(response.url);
+        // Cancels the body once nothing waits for it any more.
+        const body = response.body
+            ? Readable.fromWeb(response.body, { signal: options.signal })
+            : Readable.from([]);
         if (!response.ok) {
-            await response.body?.cancel();
+            drop(body);
             throw new Error(`The loader answered ${response.status}`);
         }
         return {
             ...parseMediaType(response.headers.get("content-type"), address),
             address,
             body: await readBody(
-                // Cancels the body once nothing waits for it any more.
-                response.body
-                    ? Readable.fromWeb(response.body, {
-                          signal: options.signal,
-                      })
-                    : Readable.from([]),
+                body,
                 options,
                 Number(response.headers.get("content-length")),
             ),
