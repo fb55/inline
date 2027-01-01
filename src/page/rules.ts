@@ -111,7 +111,9 @@ function moveFrame(tag: Tag, page: Page): undefined {
     ) {
         return;
     }
-    const href = page.base.href.replaceAll("&", "&amp;");
+    const href = page.base.href
+        .replaceAll("&", "&amp;")
+        .replaceAll('"', "&quot;");
     tag.replace("srcdoc", `<base href="${href}">${text}`);
 }
 
