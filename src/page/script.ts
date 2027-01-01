@@ -87,7 +87,7 @@ function loadClassic(tag: Tag, page: Page, address: URL): PendingValue {
                 script.charset ?? tag.get("charset"),
                 page.encoding,
             );
-            return keepAddress(source, page.link(address));
+            return keepAddress(source, page.linkForScript(address));
         },
     };
 }
