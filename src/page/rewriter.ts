@@ -142,9 +142,13 @@ export class PageRewriter {
         const { startIndex } = this.#parser;
         const end = this.#parser.endIndex + 1;
         this.#settle();
-        if (name !== "html") {
-            this.#reserveCharset(name === "head" ? end : startIndex);
-        }
+        const isStart = name === "html" || name === "head";
+        if (!isStart) this.#reserveCharset(startIndex);
+        this.#changeTag(name, startIndex, end);
+        if (name === "head") this.#reserveCharset(end);
+    }
+
+    #changeTag(name: string, startIndex: number, end: number): void {
         const isForeign = this.#parser.isInForeignContext();
         const rule = (isForeign ? foreignRules : rules).get(name.toLowerCase());
         const hasStyle = MAY_REFER.test(
@@ -216,7 +220,8 @@ export class PageRewriter {
     #replace(start: number, end: number, piece: Piece | undefined): void {
         if (piece === undefined) return;
         this.#copyUntil(start);
-        this.#declareCharset();
+        // The place for it comes after `<html>` and `<head>`.
+        if (this.#charsetPosition !== undefined) this.#declareCharset();
         this.output.add(piece);
         this.#skipUntil(end);
     }

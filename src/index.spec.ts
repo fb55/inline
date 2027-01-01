@@ -228,11 +228,14 @@ describe("inline", () => {
         expect.hasAssertions();
 
         const long = `<!--${"-".repeat(1100)}-->`;
+        const style = 'style="a:url(&quot;data:text/plain,c&quot;)"';
         const pages = {
             "": "",
             "<!doctype html>\n<html><p>a": `<!doctype html>\n<html><meta charset="utf-8"><p>a`,
+            "<head style=a:url(b)><p>": `<head ${style}><meta charset="utf-8"><p>`,
             "<head><title>a</title><meta charset=UTF-8>":
                 "<head><title>a</title><meta charset=UTF-8>",
+            "<html style=a:url(b)><p>": `<html ${style}><meta charset="utf-8"><p>`,
             [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
@@ -240,6 +243,10 @@ describe("inline", () => {
             Object.keys(pages).map(async (html) => {
                 const result = await inline("https://example.com/", {
                     html: Buffer.from(html),
+                    load: () =>
+                        new Response("c", {
+                            headers: { "content-type": "text/plain" },
+                        }),
                 });
                 return result.html;
             }),
