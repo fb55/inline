@@ -159,7 +159,7 @@ export class Page {
     ): URL | undefined {
         if (!this.inlines(kind) || value === undefined) return undefined;
         // A lone `#` is a placeholder, whatever the `<base>` is.
-        const address = /^\s*#?\s*$/u.test(value)
+        const address = ["", "#"].includes(value.trim())
             ? null
             : URL.parse(value, base);
         return address === null ||
