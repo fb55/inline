@@ -15,7 +15,16 @@ const { html, failures } = await inline("https://example.com/");
 await writeFile("example.html", html);
 ```
 
-`inline` changes only the tags that load something. The rest of the page is copied as it is, so the result parses to the same document. It needs Node.js 22.19 or later, and no browser.
+What is inside works without a network. Frames, audio and video (unless you ask for them), what scripts load while they run, and what `failures` lists still need one. `inline` changes the tags that load or link to something and declares UTF-8; the rest of the page is copied as it is. By default, if something is inlined or a script or style changes, it also drops every [content security policy](#what-happens-to-what) in a `<meta>`, as that may block what is inside. If you pass a page as a string without a `<meta charset>`, add one that says UTF-8 before you save it. It needs Node.js 22.19 or later, and no browser.
+
+## Command
+
+```sh
+npm install --global inline
+inline https://example.com/ -o example.html
+```
+
+It takes an address or the path of a file, and writes to the standard output without `-o`. What could not be loaded is listed on the standard error; with `--strict`, that is an error. Content security policies that were removed are listed there too; `--keep-policies` keeps them. If you save a page from a file in another directory, `--absolute-links` keeps its links to the files next to it. `inline --help` lists the other options. A page that is a file can bring in every file you can read, so only pass files you trust.
 
 ## API
 
@@ -83,6 +92,17 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - A **content security policy** in a `<meta>` goes if something is inlined or a script or style of the page changes, as it allows the places that the page loaded from, not the page itself. `removedPolicies` lists it, so that you can send one that fits the result. With `keepPolicies`, it stays; this suits one that only limits connections, for example.
 - **Links** that stay, to other pages or to what is not inlined, become full addresses, so that they work wherever the result is. Links to parts of the page keep only their fragment, and the `<base>` address goes. The text of a frame, in `srcdoc`, gets one of its own. Forms without an address send their data to that of the page. In a page that is a file, links stay relative, except to another drive and in a stylesheet that becomes a `data:` address; `absoluteLinks` changes that.
 - A resource that does not match its `integrity` attribute is not inlined.
+
+## What it leaves out
+
+- inline does not run the scripts of a page. It follows the imports of modules, but whatever else scripts load while they run stays on the web: data, chunks of classic bundles, images in attributes such as `data-src`. To save such a page as it looks after its scripts ran, use a tool with a browser, for example [SingleFile](https://github.com/gildas-lormeau/single-file-cli).
+- Pages in an `<iframe>` or `<object>` stay links, and links in a `srcdoc` stay as they are.
+- Icons that `<use>` takes from another SVG file stay links. Browsers don't accept `data:` addresses there.
+- In an `<svg>` of the page, attributes such as `fill` and `filter` keep the addresses of other files; in its styles, such files are inlined. An SVG file is copied as it is.
+- A `<base>` counts only for what follows it. HTML asks for it before everything with an address.
+- A `<template>` with an import map of its own can still need the network once a script clones it.
+- An image that the page uses several times is in the result several times.
+- It does not minify anything, and it reads HTML, not XHTML.
 
 ## Files from elsewhere
 

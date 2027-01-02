@@ -12,6 +12,9 @@
         "type": "github",
         "url": "https://github.com/fb55/inline?sponsor=1"
     },
+    "bin": {
+        "inline": "./dist/command/bin.js"
+    },
     "files": [
         "dist"
     ],
