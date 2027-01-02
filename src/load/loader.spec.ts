@@ -47,7 +47,7 @@ describe("loading", () => {
             "moved.js",
             "page",
         ]);
-        expect(html).toContain("<script src=moved.js>");
+        expect(html).toContain(`<script src="${site.base}moved.js">`);
         expect(failures.map(({ error }) => error.message)).toStrictEqual([
             "The address is not allowed",
         ]);
@@ -120,6 +120,25 @@ describe("loading", () => {
         expect(uses).toBe(100_000);
         // The text of the last one still fits.
         expect(loading.take(1)).toBeDefined();
+    });
+
+    it("finds a resource that is there before an earlier one", async () => {
+        expect.hasAssertions();
+
+        const loader = new Loader(new URL("https://a.test/"), {
+            load: ({ pathname }) =>
+                pathname === "/slow"
+                    ? Promise.withResolvers<Response>().promise
+                    : new Response("a"),
+        });
+        loader.load(new URL("https://a.test/slow"), "image");
+        loader.load(new URL("https://a.test/fast"), "image");
+
+        await expect(
+            Promise.race([loader.hasResources(), setTimeout(100, "late")]),
+        ).resolves.toBe(true);
+
+        loader.close();
     });
 
     it("gives up on endless redirects and redirects to other schemes", async () => {
@@ -219,6 +238,7 @@ describe("loading", () => {
                 "image ftp://a/: inline cannot load ftp: addresses",
             ],
             html: '<style>a{}</style><img src="data:image/png,PNG"><img src="data:image/svg+xml,<svg/>"><img src=gone.png><img src=ftp://a/>',
+            removedPolicies: [],
             requests: ["image.png"],
         });
     });

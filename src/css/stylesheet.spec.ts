@@ -56,7 +56,7 @@ describe("resources of stylesheets", () => {
             "css/missing.png",
         ]);
         expect(result.css).toMatch(
-            /^a\{b:url\("data:image\/png,PNG"\);c:url\("data:image\/svg\+xml,<svg id=%22a%22\/>#x"\);d:url\("http:[^"]*\/css\/missing.png"\);e:url\(#id\);f:url\(data:,a\)\}$/u,
+            /^a\{b:url\("data:image\/png,PNG"\);c:url\("data:image\/svg\+xml,<svg id=%22a%22\/>#x"\);d:url\("css\/missing.png"\);e:url\(#id\);f:url\(data:,a\)\}$/u,
         );
         expect(result.failures).toHaveLength(1);
     });
@@ -105,7 +105,7 @@ describe("resources of stylesheets", () => {
         );
 
         expect(result.css).toMatch(
-            /url\("http:[^"]*3\.woff"\),url\("data:font\/ttf,c"\)tech\(color-COLRv1\),url\("data:font\/ttf,4"\),url\("http:[^"]*5\.ttf"\)/u,
+            /url\("\/3\.woff"\),url\("data:font\/ttf,c"\)tech\(color-COLRv1\),url\("data:font\/ttf,4"\),url\("\/5\.ttf"\)/u,
         );
         expect(result.requests.toSorted()).toStrictEqual([
             "1.woff2",

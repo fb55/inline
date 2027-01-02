@@ -14,7 +14,7 @@ const JAVASCRIPT = "javascript:";
 const LOCAL = new Set(["about:", "blob:", "data:", JAVASCRIPT]);
 
 /**
- * Check that a response can be an image, a font or a video.
+ * Check that a response can be what an attribute names.
  *
  * @param file - The response.
  */
@@ -38,14 +38,28 @@ export class Page {
     templates = 0;
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
+    /** Whether links get full addresses, because the page is moved. */
+    readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
     readonly keepsAllSizes: boolean;
+    /** Keep each content security policy, also if it blocks what is inlined. */
+    readonly keepsPolicies: boolean;
+    /** The text of each content security policy that was removed so far. */
+    readonly removedPolicies: string[] = [];
+    /** Whether a style of the page gets another text. */
+    changesText = false;
     /**
      * The open elements. For a `<picture>`, whether every browser has found
      * its image.
      */
     readonly parents: ({ isDecided: boolean } | undefined)[] = [];
+    /** Settles at the end of the page. */
+    readonly end: Promise<undefined>;
+    /** Say that the page ends. */
+    readonly finish: () => void;
     readonly #address: URL;
+    /** The address as a link to it has it. */
+    readonly ownLink: string;
     /** The address of the first `<base>`. */
     #base: URL | undefined;
     readonly #kinds: ReadonlySet<ResourceKind>;
@@ -59,14 +73,27 @@ export class Page {
         address: URL,
         loader: Loader,
         {
+            absoluteLinks = address.protocol !== "file:",
+            keepPolicies = false,
             kinds = ["font", "image", "script", "style"],
             srcset,
-        }: Pick<InlineOptions, "kinds" | "srcset">,
+        }: Pick<
+            InlineOptions,
+            "absoluteLinks" | "keepPolicies" | "kinds" | "srcset"
+        >,
     ) {
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        this.end = promise;
+        this.finish = (): void => {
+            resolve(undefined);
+        };
         this.#address = address;
         this.loader = loader;
         this.#kinds = new Set(kinds);
+        this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";
+        this.keepsPolicies = keepPolicies;
+        this.ownLink = address.href;
     }
 
     /**
@@ -116,11 +143,9 @@ export class Page {
         const address = ["", "#"].includes(value.trim())
             ? null
             : URL.parse(value, base);
-        // Other fragments are parts of the page, unless the `<base>` is a file.
-        const isPart =
-            /^\s*#/u.test(value) &&
-            address?.href.replace(/#.*/u, "") === this.#address.href;
-        return address === null || isPart || LOCAL.has(address.protocol)
+        return address === null ||
+            this.isPart(address) ||
+            LOCAL.has(address.protocol)
             ? undefined
             : address;
     }
@@ -134,7 +159,7 @@ export class Page {
      */
     loadAsUrl(
         address: URL,
-        kind: Exclude<ResourceKind, "script" | "style">,
+        kind: Exclude<ResourceKind, "style">,
     ): PendingValue {
         const loading = this.loader.load(address, kind, checkMedia);
         return {
@@ -151,6 +176,76 @@ export class Page {
                 );
             },
         };
+    }
+
+    /**
+     * Tell if an address names a part of the page.
+     *
+     * @param address - The address.
+     * @returns Whether it is that of the page, with a fragment.
+     */
+    isPart({ href }: URL): boolean {
+        return href.startsWith(`${this.ownLink}#`);
+    }
+
+    /**
+     * Write an address from elsewhere, such as a stylesheet, for the page.
+     *
+     * @param address - The address.
+     * @param written - How it was written there.
+     * @returns The address, or just the fragment if it names a part of the
+     *   page. If links stay relative, so is this one, unless it leads to
+     *   another server.
+     */
+    link(address: URL, written = ""): string {
+        if (this.isPart(address)) {
+            return address.href.slice(this.ownLink.length);
+        }
+        const { base } = this;
+        const isNear =
+            address.protocol === base.protocol && address.host === base.host;
+        if (this.movesLinks || !isNear) return address.href;
+        const isRooted = /^\s*\//u.test(written) || URL.canParse(written);
+        // On a server, this works from every path, as a 404 page needs.
+        if (isRooted && address.protocol !== "file:") {
+            const path = address.pathname.replace(/^\/(?=\/)/u, "/./");
+            return path + address.search + address.hash;
+        }
+        const from = base.pathname.split("/");
+        const to = address.pathname.split("/");
+        const last = Math.min(from.length, to.length) - 1;
+        const same = from.findIndex(
+            (name, index) => index === last || name !== to[index],
+        );
+        // No relative address leads to another drive of Windows.
+        const names = [from[1], to[1]];
+        if (same === 1 && names.some((name) => /^[a-z]:$/iu.test(name))) {
+            return address.href;
+        }
+        const path =
+            "../".repeat(from.length - 1 - same) + to.slice(same).join("/");
+        // Nothing would be the page itself, a slash would start at the root, and
+        // a colon would end a scheme.
+        const start = /^(?:$|\/)|:/u.test(path) ? "./" : "";
+        return `${start}${path}${address.search}${address.hash}`;
+    }
+
+    /**
+     * Write an address of the page so that it works from anywhere.
+     *
+     * @param value - The address, as it is written.
+     * @returns The full address, or just the fragment if it names a part of
+     *   the page. `undefined` if it can stay as it is.
+     */
+    move(value: string): string | undefined {
+        const address = URL.parse(value, this.base);
+        if (!address || !this.movesLinks) return undefined;
+        const link = this.link(address);
+        // Without a `<base>`, an empty address stays the page, wherever it is.
+        if (value.trim() === "" && link === this.ownLink) return undefined;
+        return link === value || URL.parse(value)?.href === link
+            ? undefined
+            : link;
     }
 }
 

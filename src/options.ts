@@ -38,6 +38,17 @@ export interface InlineOptions {
      * density, or all of them. `"largest"` by default.
      */
     srcset?: "all" | "largest";
+    /**
+     * Whether links that stay in the page, also those to resources that are not
+     * inlined, become full addresses. `true` by default, but `false` for a page
+     * that is a file.
+     */
+    absoluteLinks?: boolean;
+    /**
+     * Whether each content security policy in a `<meta>` stays, also if it
+     * blocks what is inlined. `false` by default.
+     */
+    keepPolicies?: boolean;
     /** The encoding of the page that its `Content-Type` names, if any. */
     charset?: string;
     /** The milliseconds a resource may take. 30,000 by default. */

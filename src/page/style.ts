@@ -27,7 +27,7 @@ const LOADING_ATTRIBUTES = {
 const LINK_ATTRIBUTES = { href: undefined, rel: undefined, type: undefined };
 
 /**
- * Inline the stylesheet of a `<link>`.
+ * Inline the stylesheet of a `<link>`, also one that starts as a preload.
  *
  * @param tag - The `<link>`.
  * @param page - The page.
@@ -36,9 +36,7 @@ const LINK_ATTRIBUTES = { href: undefined, rel: undefined, type: undefined };
 export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
     const rel = tag.relations;
     const type = (tag.get("type") ?? "").trim().toLowerCase();
-    if (!rel.includes("stylesheet") || !["", "text/css"].includes(type)) {
-        return undefined;
-    }
+    if (!["", "text/css"].includes(type)) return undefined;
     const address = page.resolve(tag.get("href"), "style");
     if (!address) return undefined;
 
@@ -61,13 +59,15 @@ export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
     return {
         ready: wait(),
         render() {
-            const css = loading.take()?.render();
-            if (css === undefined) return tag.print();
+            const stylesheet = loading.take();
+            if (!stylesheet) return tag.print();
             // `<style>` is always on, unlike these.
             const needsLink =
+                !rel.includes("stylesheet") ||
                 rel.includes("alternate") ||
                 tag.get("disabled") !== undefined ||
-                NOT_AS_TEXT.test(css);
+                NOT_AS_TEXT.test(stylesheet.text);
+            const css = stylesheet.render([], needsLink);
             if (needsLink) {
                 return tag.print({
                     ...LOADING_ATTRIBUTES,
@@ -95,7 +95,13 @@ export function rewriteStyle(tag: Tag, page: Page): ContentRule | undefined {
     if (!["", "text/css"].includes(type)) return undefined;
     const { base, encoding } = page;
     return (text) => {
-        const context = { base, depth: 0, encoding, isMoved: false, page };
+        const context = {
+            base,
+            depth: 0,
+            encoding,
+            isMoved: page.movesLinks,
+            page,
+        };
         const stylesheet = new Stylesheet(text, context);
         if (stylesheet.isPlain) return undefined;
         return {
@@ -123,7 +129,7 @@ export function rewriteStyleAttribute(tag: Tag, page: Page): void {
     const { base, encoding } = page;
     const stylesheet = new Stylesheet(
         tag.get("style") ?? "",
-        { base, depth: 0, encoding, isMoved: false, page },
+        { base, depth: 0, encoding, isMoved: page.movesLinks, page },
         true,
     );
     if (stylesheet.isPlain) return;

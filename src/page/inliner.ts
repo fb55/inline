@@ -14,6 +14,8 @@ interface InlinerOptions extends InlineOptions {
  * Reads a page part by part, and writes the result.
  */
 export class Inliner {
+    /** The text of each content security policy that was removed so far. */
+    readonly removedPolicies: string[];
     readonly #decoder: PageDecoder;
     readonly #page: Page;
     readonly #rewriter: PageRewriter;
@@ -29,6 +31,7 @@ export class Inliner {
     constructor(address: URL, loader: Loader, options: InlinerOptions) {
         this.#decoder = new PageDecoder(options.charset);
         this.#page = new Page(address, loader, options);
+        this.removedPolicies = this.#page.removedPolicies;
         this.#rewriter = new PageRewriter(this.#page, options.declareCharset);
         this.#signal = options.signal;
     }

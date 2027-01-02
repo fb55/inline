@@ -19,6 +19,8 @@ export interface InlineResult {
     html: string;
     /** What could not be loaded, and is still a link in the page. */
     failures: LoadFailure[];
+    /** The text of each removed content security policy, in document order. */
+    removedPolicies: string[];
 }
 
 /**
@@ -27,7 +29,8 @@ export interface InlineResult {
  * @param address - The address of the page. Relative addresses in the page
  *   resolve against it.
  * @param options - What to inline, and how to load it.
- * @returns The page, and a list of what could not be loaded.
+ * @returns The page, and lists of what could not be loaded and of the policies
+ *   that were removed.
  */
 export async function inline(
     address: URL | string,
@@ -58,7 +61,11 @@ export async function inline(
         inliner.end();
         let result = "";
         for await (const text of inliner.read()) result += text;
-        return { failures: loader.failures, html: result };
+        return {
+            failures: loader.failures,
+            html: result,
+            removedPolicies: inliner.removedPolicies,
+        };
     } finally {
         loader.close();
     }
@@ -74,6 +81,11 @@ export class InlineStream extends TransformStream<
 > {
     /** What could not be loaded so far, and is still a link in the page. */
     readonly failures: LoadFailure[];
+    /**
+     * The text of each content security policy that was removed so far. All are
+     * here once the stream ends.
+     */
+    readonly removedPolicies: string[];
 
     /**
      * @param address - The address of the page. Relative addresses in the page
@@ -127,5 +139,6 @@ export class InlineStream extends TransformStream<
             },
         });
         this.failures = loader.failures;
+        this.removedPolicies = inliner.removedPolicies;
     }
 }

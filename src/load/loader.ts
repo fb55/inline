@@ -55,6 +55,8 @@ export class Loader {
     #uses = 0;
     readonly #page: URL;
     readonly #resources = new Map<string, Promise<Resource>>();
+    /** What loads, or may load later: `undefined` if there is nothing. */
+    readonly #loading: Promise<unknown>[] = [];
     #allowsFiles: boolean;
     readonly #failed = new Set<string>();
     /** Resources that wait for a free place, in order. */
@@ -148,8 +150,10 @@ export class Loader {
             }
         };
 
+        const ready = settle(resource);
+        this.#loading.push(ready);
         return {
-            ready: settle(resource),
+            ready,
             take: (size) => this.#take({ address: url, kind }, result, size),
         };
     }
@@ -173,6 +177,28 @@ export class Loader {
         if (this.#failed.has(key)) return;
         this.#failed.add(key);
         this.failures.push({ address: href, error, kind });
+    }
+
+    /**
+     * Have {@link hasResources} wait for a resource that may only load later.
+     *
+     * @param ready - Resolves with the resource, if there is one.
+     */
+    expect(ready: Promise<unknown>): void {
+        this.#loading.push(ready);
+    }
+
+    /**
+     * Wait until one of the resources so far is there.
+     *
+     * @returns Whether there is one that the page can use.
+     */
+    async hasResources(): Promise<boolean> {
+        const found = this.#loading.map(async (ready) => {
+            if ((await ready) === undefined) throw new Error("Not loaded");
+            return true;
+        });
+        return Promise.any(found).catch(() => false);
     }
 
     /** Stop everything that is still loading. */

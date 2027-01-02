@@ -1,3 +1,4 @@
+import type { ResourceKind } from "../options.js";
 import type { Pending } from "./output.js";
 import type { Page } from "./page.js";
 import {
@@ -27,10 +28,13 @@ const ICONS = new Set([
  * @param page - The page.
  * @param attribute - The name of the attribute, and what the resource is.
  */
-function inlineAttribute(
+export function inlineAttribute(
     tag: Tag,
     page: Page,
-    { kind = "image", name }: { kind?: "image" | "media"; name: string },
+    {
+        kind = "image",
+        name,
+    }: { kind?: Exclude<ResourceKind, "style">; name: string },
 ): undefined {
     const address = page.resolve(tag.get(name), kind);
     if (address) tag.set(name, page.loadAsUrl(address, kind));
@@ -92,7 +96,7 @@ function inlineSet(
     const images = chosen.map((candidate) => ({
         candidate,
         file: loadCandidate(candidate, page),
-        link: URL.parse(candidate.address, page.base)?.href,
+        link: page.move(candidate.address) ?? candidate.address,
     }));
     if (images.every(({ file }) => file === undefined)) return undefined;
 
@@ -106,7 +110,7 @@ function inlineSet(
             if (urls.every((url) => url === undefined)) return tag.print();
             const srcset = printSrcset(
                 images.map(({ candidate, link }, index) => ({
-                    address: urls[index] ?? link ?? candidate.address,
+                    address: urls[index] ?? link,
                     density: candidate.density,
                     width: candidate.width,
                 })),

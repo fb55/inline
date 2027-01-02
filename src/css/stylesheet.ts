@@ -66,7 +66,7 @@ export interface StylesheetLoading {
 interface Part {
     reference: Reference;
     /** The full address, if the one in the text no longer works. */
-    link: string | undefined;
+    link: URL | undefined;
     file: PendingValue | undefined;
     imported: StylesheetLoading | undefined;
 }
@@ -75,7 +75,8 @@ interface Part {
  * A stylesheet, and everything it loads.
  */
 export class Stylesheet {
-    readonly #text: string;
+    readonly text: string;
+    readonly #page: Page;
     readonly #parts: Part[];
 
     /**
@@ -88,7 +89,8 @@ export class Stylesheet {
         context: StylesheetContext,
         isDeclarations = false,
     ) {
-        this.#text = text;
+        this.text = text;
+        this.#page = context.page;
         let font: PendingValue | undefined;
         this.#parts = findReferences(text, isDeclarations)
             .map((reference) => {
@@ -133,9 +135,14 @@ export class Stylesheet {
      * Write the stylesheet with everything inside.
      *
      * @param parents - The stylesheets around it.
+     * @param isData - Whether it becomes a `data:` address, where relative
+     *   links do not work.
      * @returns The text.
      */
-    render(parents: readonly Stylesheet[] = []): string {
+    render(
+        parents: readonly Stylesheet[] = [],
+        isData: boolean = parents.length > 0,
+    ): string {
         const path = [...parents, this];
         let result = "";
         let position = 0;
@@ -144,15 +151,18 @@ export class Stylesheet {
             const address =
                 file?.render() ??
                 (imported && Stylesheet.#renderImport(imported, path)) ??
-                link;
+                (link &&
+                    (isData
+                        ? link.href
+                        : this.#page.link(link, reference.address)));
             if (address !== undefined) {
                 const string = printString(address);
-                result += this.#text.slice(position, start);
+                result += this.text.slice(position, start);
                 result += isString ? string : `url(${string})`;
                 position = end;
             }
         }
-        return result + this.#text.slice(position);
+        return result + this.text.slice(position);
     }
 
     static #renderImport(
@@ -214,12 +224,16 @@ function startPart(
 ): Part {
     const { address: value, isFallback, isSpare, kind } = reference;
     const { base, isMoved, page } = context;
-    const isRelative = isMoved && !URL.canParse(value);
-    const full = isRelative ? URL.parse(value, base) : null;
+    const full = isMoved ? URL.parse(value, base) : null;
+    // A full address only changes if it names a part of the page.
+    const link =
+        full && (page.isPart(full) || !URL.canParse(value)) ? full : undefined;
+    // Without a new link, only a file that could be loaded changes the text.
+    if (link) page.changesText = true;
     const part: Part = {
         file: undefined,
         imported: undefined,
-        link: full?.href,
+        link,
         reference,
     };
     const address = isSpare ? undefined : page.resolve(value, kind, base);
@@ -235,6 +249,7 @@ function startPart(
             part.file = loadFallback(previous, () =>
                 page.loadAsUrl(address, kind),
             );
+            page.loader.expect(part.file.ready);
         }
     }
     return part;

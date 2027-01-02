@@ -34,6 +34,7 @@ describe("inline", () => {
 <head><meta charset="utf-8"><style media='print'>p { color: red; }</style>
 <script id="s">alert(1);</script></head>
 <body><IMG alt='"' src="data:image/png,PNG" class=a><p>Rest`,
+            removedPolicies: [],
         });
     });
 
@@ -46,6 +47,7 @@ describe("inline", () => {
         await expect(run(html)).resolves.toStrictEqual({
             failures: [],
             html,
+            removedPolicies: [],
             requests: [],
         });
     });
@@ -117,6 +119,20 @@ describe("inline", () => {
         expect(html).toBe("<script>'\u00E9'</script>");
     });
 
+    it("tells scripts where they are on a server with several paths", async () => {
+        expect.hasAssertions();
+
+        const { html } = await inline("https://a.test/b", {
+            absoluteLinks: false,
+            html: "<script src=https://a.test/c/d.js></script><script src=https://a.test//e.js></script><script src=' /f.js'></script>",
+            load: () => new Response("currentScript"),
+        });
+
+        expect(html).toContain('URL("/c/d.js",');
+        expect(html).toContain('URL("/.//e.js",');
+        expect(html).toContain('URL("/f.js",');
+    });
+
     it("tells scripts where they came from", async () => {
         expect.hasAssertions();
 
@@ -128,7 +144,7 @@ describe("inline", () => {
         });
 
         expect(html).toMatch(
-            /^<script>"use strict";document\.currentScript&&this\.Object\.defineProperty\(document\.currentScript,"src",\{value:"http:[^"]+\/a\.js"\}\);\/\* A \*\/ 'use strict'\nalert\(/u,
+            /^<script>"use strict";document\.currentScript&&this\.Object\.defineProperty\(document\.currentScript,"src",\{value:new this\.URL\("a\.js",this\.document\.baseURI\)\.href\}\);\/\* A \*\/ 'use strict'\nalert\(/u,
         );
     });
 
@@ -291,6 +307,7 @@ describe("inline", () => {
         ).resolves.toStrictEqual({
             failures: [],
             html: '<meta charset="utf-8"><img src="data:image/svg+xml,<svg/>">',
+            removedPolicies: [],
         });
     });
 
