@@ -10,6 +10,20 @@ export interface Attribute {
     source: string;
 }
 
+/**
+ * The parts of a start tag.
+ */
+export interface TagSource {
+    /** The name, as it is written. */
+    name: string;
+    /** The attributes, by lowercase name. */
+    attributes: ReadonlyMap<string, Attribute>;
+    /** What follows the last attribute, such as `>`. */
+    tail: string;
+    /** Whether it is part of an SVG image or a formula. */
+    isForeign: boolean;
+}
+
 /** New values for attributes. `undefined` removes one. */
 export type Changes = Readonly<Record<string, string | undefined>>;
 
@@ -35,6 +49,8 @@ function printAttribute(name: string, value: string | undefined): string {
 export class Tag {
     /** The name in lowercase. */
     readonly name: string;
+    /** Whether it is part of an SVG image or a formula. */
+    readonly isForeign: boolean;
     readonly #sourceName: string;
     readonly #attributes: ReadonlyMap<string, Attribute>;
     /** What follows the last attribute, such as `>`. */
@@ -42,16 +58,11 @@ export class Tag {
     readonly #values = new Map<string, PendingValue>();
 
     /**
-     * @param name - The name, as it is written.
-     * @param attributes - The attributes, by lowercase name.
-     * @param tail - What follows the last attribute.
+     * @param source - The parts of the tag.
      */
-    constructor(
-        name: string,
-        attributes: ReadonlyMap<string, Attribute>,
-        tail: string,
-    ) {
+    constructor({ attributes, isForeign, name, tail }: TagSource) {
         this.name = name.toLowerCase();
+        this.isForeign = isForeign;
         this.#sourceName = name;
         this.#attributes = attributes;
         this.#tail = tail;

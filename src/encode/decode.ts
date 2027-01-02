@@ -1,10 +1,52 @@
-import { DecodeStream, decodeBuffer, getEncoding } from "encoding-sniffer";
+import {
+    DecodeStream,
+    type SnifferOptions,
+    decodeBuffer,
+    getEncoding,
+} from "encoding-sniffer";
 
 /** The bytes in which HTML may declare its encoding. */
 const SNIFFED_BYTES = 1024;
 
 /**
- * Decode a script or stylesheet. A byte order mark wins over the charset.
+ * Say how to find the encoding of a script or stylesheet: a byte order mark
+ * wins over the charset.
+ *
+ * @param charset - The charset the server or the file names, if any.
+ * @param fallback - The encoding to use otherwise.
+ * @returns The options.
+ */
+function sniffText(
+    charset: string | undefined,
+    fallback: string,
+): SnifferOptions {
+    return {
+        defaultEncoding: "utf-8",
+        // Enough for a byte order mark; what follows is not HTML.
+        maxBytes: 3,
+        transportLayerEncodingLabel: fallback,
+        ...(charset !== undefined && { userEncoding: charset }),
+    };
+}
+
+/**
+ * Find the encoding of a script or stylesheet.
+ *
+ * @param body - The bytes.
+ * @param charset - The charset the server or the file names, if any.
+ * @param fallback - The encoding to use otherwise.
+ * @returns The encoding.
+ */
+export function findEncoding(
+    body: Uint8Array,
+    charset: string | undefined,
+    fallback: string,
+): string {
+    return getEncoding(body, sniffText(charset, fallback));
+}
+
+/**
+ * Decode a script or stylesheet.
  *
  * @param body - The bytes.
  * @param charset - The charset the server or the file names, if any.
@@ -18,13 +60,7 @@ export function decodeText(
 ): string {
     return decodeBuffer(
         Buffer.from(body.buffer, body.byteOffset, body.length),
-        {
-            defaultEncoding: "utf-8",
-            // Enough for a byte order mark; what follows is not HTML.
-            maxBytes: 3,
-            transportLayerEncodingLabel: fallback,
-            ...(charset !== undefined && { userEncoding: charset }),
-        },
+        sniffText(charset, fallback),
     );
 }
 

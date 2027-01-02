@@ -38,6 +38,7 @@
         "test:vi": "vitest run"
     },
     "dependencies": {
+        "@csstools/css-tokenizer": "^4.0.3",
         "encoding-sniffer": "^1.0.2",
         "htmlparser2": "^12.0.0",
         "undici": "^8.14.1"
