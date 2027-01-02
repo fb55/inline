@@ -10,7 +10,7 @@ import {
 
 import { parseMediaType } from "../encode/media-type.js";
 import { shareCredentials } from "./address.js";
-import { type BodyOptions, readBody } from "./body.js";
+import { type BodyOptions, drop, readBody } from "./body.js";
 import type { Resource } from "./resource.js";
 
 /** The number of redirects browsers follow. */
@@ -22,6 +22,8 @@ const MAX_REDIRECTS = 20;
 export interface HttpOptions extends BodyOptions {
     /** The `Accept` header. */
     accept: string;
+    /** Rejects if a redirect must not be followed. */
+    check: (address: URL) => Promise<void>;
     dispatcher: Dispatcher | undefined;
 }
 
@@ -52,7 +54,10 @@ function send(
     { accept, dispatcher = getGlobalDispatcher(), signal }: HttpOptions,
 ): Promise<Dispatcher.ResponseData> {
     return request(address, {
-        dispatcher: dispatcher.compose(interceptors.decompress()),
+        dispatcher: dispatcher.compose(
+            // Keeps the size that a compressed response declares.
+            interceptors.decompress({ preserveHeaders: true }),
+        ),
         headers: {
             accept,
             "accept-encoding": "gzip, deflate, br, zstd",
@@ -62,16 +67,6 @@ function send(
         },
         signal,
     });
-}
-
-/**
- * Drop the body of a response.
- *
- * @param response - The response.
- */
-function drop({ body }: Dispatcher.ResponseData): void {
-    // Without a listener, the error of a body cut off here would be uncaught.
-    body.on("error", () => undefined).destroy();
 }
 
 /**
@@ -93,7 +88,7 @@ function readRedirect(
     ) {
         return undefined;
     }
-    drop(response);
+    drop(response.body);
     const next = new URL(location, address);
     if (!["http:", "https:"].includes(next.protocol)) {
         throw new Error(`The server redirects to a ${next.protocol} address`);
@@ -121,9 +116,10 @@ export async function loadHttp(
         const { headers, statusCode } = response;
         const next = readRedirect(current, response);
         if (next) {
+            await options.check(next);
             current = next;
         } else if (statusCode < 200 || statusCode >= 300) {
-            drop(response);
+            drop(response.body);
             throw new Error(
                 `The server answered ${statusCode} (${STATUS_CODES[statusCode] ?? "unknown"})`,
             );
@@ -136,7 +132,12 @@ export async function loadHttp(
                     current,
                 ),
                 address: current,
-                body: await readBody(response.body, options),
+                body: await readBody(
+                    response.body,
+                    options,
+                    // `NaN` without the header, which is never too large.
+                    Number(headers["content-length"]),
+                ),
             };
         }
         /* oxlint-enable no-await-in-loop */

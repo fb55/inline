@@ -1,11 +1,18 @@
+import { Readable } from "node:stream";
+
+import { parseMediaType } from "../encode/media-type.js";
 import type { InlineOptions, LoadFailure, ResourceKind } from "../options.js";
 import { cleanAddress, shareCredentials } from "./address.js";
+import { type BodyOptions, drop, readBody } from "./body.js";
 import { loadFile } from "./file.js";
 import { loadHttp } from "./http.js";
 import type { Resource } from "./resource.js";
 
-/** The most bytes a resource may have, after decompression. */
-const MAX_SIZE = 100 * 1024 * 1024;
+const MIB = 1024 * 1024;
+
+/** The most often a page may use resources. Small ones can add up too. */
+const MAX_USES = 100_000;
+const TOO_LARGE = "The result would be too large";
 
 /** What browsers send for each kind, so that servers choose the same file. */
 const accepted = {
@@ -34,9 +41,17 @@ export interface Loading {
 export class Loader {
     readonly failures: LoadFailure[] = [];
     readonly #options: InlineOptions;
+    readonly #maxSize: number;
+    readonly #maxTotalSize: number;
+    /** The bytes that arrived, also of what failed, and those of all uses. */
+    #loaded = 0;
+    #used = 0;
+    /** The bytes that were checked, for each use, also of what was no good. */
+    #checked = 0;
+    #uses = 0;
     readonly #page: URL;
     readonly #resources = new Map<string, Promise<Resource>>();
-    readonly #allowsFiles: boolean;
+    #allowsFiles: boolean;
     readonly #failed = new Set<string>();
     /** Resources that wait for a free place, in order. */
     readonly #waiting = new Set<() => void>();
@@ -51,8 +66,14 @@ export class Loader {
      */
     constructor(address: URL, options: InlineOptions) {
         this.#page = address;
-        this.#allowsFiles = address.protocol === "file:";
+        this.#allowsFiles = options.files ?? address.protocol === "file:";
         this.#options = options;
+        this.#maxSize = options.maxSize ?? 100 * MIB;
+        this.#maxTotalSize = options.maxTotalSize ?? 256 * MIB;
+        // Nothing is larger than `NaN`, so it would be no limit at all.
+        if (Number.isNaN(this.#maxSize + this.#maxTotalSize)) {
+            throw new RangeError("A size limit is not a number");
+        }
         this.#signal = AbortSignal.any([
             this.#controller.signal,
             ...(options.signal ? [options.signal] : []),
@@ -65,8 +86,12 @@ export class Loader {
      * @param address - The address of the page.
      * @returns The page.
      */
-    loadPage(address: URL): Promise<Resource> {
-        return this.#load(address, "page");
+    async loadPage(address: URL): Promise<Resource> {
+        const page = await this.#load(address, "page");
+        // The caller can answer with a page of the web.
+        this.#allowsFiles =
+            this.#options.files ?? page.address.protocol === "file:";
+        return page;
     }
 
     /**
@@ -100,11 +125,15 @@ export class Loader {
          * @param loading - The resource.
          * @returns The resource, if there is one.
          */
-        async function settle(
+        const settle = async (
             loading: Promise<Resource>,
-        ): Promise<Resource | undefined> {
+        ): Promise<Resource | undefined> => {
             try {
                 const loaded = await loading;
+                // Of other files, only the type is checked.
+                if (kind === "script" || kind === "style") {
+                    this.#countCheck(loaded.body.length);
+                }
                 check?.(loaded);
                 result = loaded;
                 return loaded;
@@ -113,14 +142,11 @@ export class Loader {
                     error instanceof Error ? error : new Error(String(error));
                 return undefined;
             }
-        }
+        };
 
         return {
             ready: settle(resource),
-            take: () =>
-                result instanceof Error
-                    ? this.#fail(cleanAddress(url).href, kind, result)
-                    : result,
+            take: () => this.#take(cleanAddress(url).href, kind, result),
         };
     }
 
@@ -129,7 +155,53 @@ export class Loader {
         this.#controller.abort();
     }
 
-    #fail(address: string, kind: ResourceKind, error: Error): undefined {
+    /**
+     * Make sure that a page cannot have a file checked again and again.
+     *
+     * @param size - The bytes to check.
+     */
+    #countCheck(size: number): void {
+        if (this.#checked + size > this.#maxTotalSize) {
+            throw new RangeError(TOO_LARGE);
+        }
+        this.#checked += size;
+    }
+
+    /**
+     * Use a resource once more, if there is one and it fits.
+     *
+     * @param address - The address.
+     * @param kind - What the page uses it for.
+     * @param result - The resource, or why there is none.
+     * @returns The resource, or `undefined` after noting a failure.
+     */
+    #take(
+        address: string,
+        kind: ResourceKind,
+        result: Resource | Error,
+    ): Resource | undefined {
+        if (result instanceof Error) {
+            this.#fail(address, kind, result);
+        } else if (
+            this.#used + result.body.length > this.#maxTotalSize ||
+            this.#uses >= MAX_USES
+        ) {
+            this.#fail(address, kind, new RangeError(TOO_LARGE));
+        } else {
+            this.#used += result.body.length;
+            this.#uses++;
+            return result;
+        }
+        return undefined;
+    }
+
+    #fail(address: string, kind: ResourceKind, error: Error): void {
+        if (this.#options.strict === true) {
+            this.#options.signal?.throwIfAborted();
+            throw new Error(`Cannot inline ${address}: ${error.message}`, {
+                cause: error,
+            });
+        }
         const key = `${kind} ${address}`;
         if (this.#failed.has(key)) return;
         this.#failed.add(key);
@@ -137,13 +209,15 @@ export class Loader {
     }
 
     /**
-     * Load a resource of the page, once there is a free place.
+     * Load a resource of the page, once there is a free place, unless there is
+     * too much already.
      *
      * @param address - The address.
      * @param kind - What the page uses it for.
      * @returns The resource.
      */
     async #start(address: URL, kind: ResourceKind): Promise<Resource> {
+        if (this.#resources.size >= MAX_USES) throw new RangeError(TOO_LARGE);
         await this.#enter();
         try {
             return await this.#load(address, kind);
@@ -158,8 +232,21 @@ export class Loader {
             AbortSignal.timeout(this.#options.timeout ?? 30_000),
         ]);
         signal.throwIfAborted();
-        const resource = await this.#request(address, kind, signal);
-        return { ...resource, address: cleanAddress(resource.address) };
+        // The caller's functions may not listen to the signal.
+        const { promise: aborted, reject } = Promise.withResolvers<never>();
+        function abort(): void {
+            reject(signal.reason);
+        }
+        signal.addEventListener("abort", abort);
+        try {
+            const resource = await Promise.race([
+                this.#request(address, kind, signal),
+                aborted,
+            ]);
+            return { ...resource, address: cleanAddress(resource.address) };
+        } finally {
+            signal.removeEventListener("abort", abort);
+        }
     }
 
     async #request(
@@ -167,21 +254,81 @@ export class Loader {
         kind: ResourceKind | "page",
         signal: AbortSignal,
     ): Promise<Resource> {
+        const options: BodyOptions = {
+            count: (size) => {
+                if (kind === "page") return;
+                this.#loaded += size;
+                if (this.#loaded > this.#maxTotalSize) {
+                    // Also ends what else is loading, or waits.
+                    this.#controller.abort(new RangeError(TOO_LARGE));
+                }
+            },
+            maxSize: this.#maxSize,
+            signal,
+        };
+        // The option is about what the page uses.
+        if (
+            address.protocol === "file:" &&
+            kind !== "page" &&
+            !this.#allowsFiles
+        ) {
+            throw new Error("The page may not use files");
+        }
+        await this.#check(address, kind);
+        signal.throwIfAborted();
+        const response = await this.#options.load?.(new URL(address), {
+            kind,
+            signal,
+        });
+        if (response) return this.#readResponse(address, response, options);
+        signal.throwIfAborted();
         if (address.protocol === "file:") {
-            if (!this.#allowsFiles) {
-                throw new Error("The page may not use files");
-            }
-            return loadFile(address, { maxSize: MAX_SIZE, signal });
+            return loadFile(address, options);
         }
         if (!["http:", "https:"].includes(address.protocol)) {
             throw new Error(`inline cannot load ${address.protocol} addresses`);
         }
         return loadHttp(address, {
+            ...options,
             accept: accepted[kind],
+            check: (next) => this.#check(next, kind),
             dispatcher: this.#options.dispatcher,
-            maxSize: MAX_SIZE,
-            signal,
         });
+    }
+
+    async #check(address: URL, kind: ResourceKind | "page"): Promise<void> {
+        const options = this.#options;
+        if (
+            options.allow &&
+            !(await options.allow(new URL(address), { kind }))
+        ) {
+            throw new Error("The address is not allowed");
+        }
+    }
+
+    async #readResponse(
+        requested: URL,
+        response: Response,
+        options: BodyOptions,
+    ): Promise<Resource> {
+        const address = response.url === "" ? requested : new URL(response.url);
+        // Cancels the body once nothing waits for it any more.
+        const body = response.body
+            ? Readable.fromWeb(response.body, { signal: options.signal })
+            : Readable.from([]);
+        if (!response.ok) {
+            drop(body);
+            throw new Error(`The loader answered ${response.status}`);
+        }
+        return {
+            ...parseMediaType(response.headers.get("content-type"), address),
+            address,
+            body: await readBody(
+                body,
+                options,
+                Number(response.headers.get("content-length")),
+            ),
+        };
     }
 
     /** Wait for a free place. */
