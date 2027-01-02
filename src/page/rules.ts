@@ -8,6 +8,7 @@ import {
     inlineMedia,
     inlineSource,
     inlineSvgImage,
+    inlineSvgUse,
 } from "./images.js";
 import type { Piece } from "./output.js";
 import type { Page, Rule } from "./page.js";
@@ -240,4 +241,5 @@ export const foreignRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     ["feimage", inlineSvgImage],
     ["image", inlineSvgImage],
     ["style", rewriteStyle],
+    ["use", inlineSvgUse],
 ]);

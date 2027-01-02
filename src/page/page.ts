@@ -5,6 +5,7 @@ import type { Loader } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
 import type { InlineOptions, ResourceKind } from "../options.js";
 import { Modules } from "../script/modules.js";
+import { Sprites } from "../svg/sprites.js";
 import type { Piece } from "./output.js";
 import type { PendingValue, Tag } from "./tag.js";
 
@@ -33,6 +34,7 @@ function checkMedia({ address, essence }: Resource): void {
  */
 export class Page {
     readonly loader: Loader;
+    readonly origin: string;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
     /** The open `<template>` elements, and whether each is inert. */
@@ -40,6 +42,7 @@ export class Page {
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
     readonly modules: Modules = new Modules(this);
+    readonly sprites: Sprites = new Sprites(this);
     /**
      * Whether each classic script may import something before the page ends,
      * once it is loaded. Those with a place for the import map are gone.
@@ -96,6 +99,7 @@ export class Page {
         };
         this.#address = address;
         this.loader = loader;
+        this.origin = address.origin;
         this.#kinds = new Set(kinds);
         this.movesLinks = absoluteLinks;
         this.keepsAllSizes = srcset === "all";

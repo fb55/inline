@@ -87,6 +87,7 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
 - **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
 - **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
+- **`<use>`** of an element in another SVG file gets a copy of that element, with all it refers to in the file, at the end of the page, as browsers don't accept `data:` addresses there. The stylesheets and classes of the file stay out, as Firefox and Safari ignore its stylesheets too; `style` attributes stay, and so does the text of `<title>` and `<desc>`. Like browsers, inline only takes files from the origin of the page. A file that needs other files stays a link.
 - **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large. HLS playlists stay links so the player can resolve their segments.
 - **Preloads** of what is inlined go, unless they have an `onload` or `onerror`, which may do more. Those stay and get their file, except with an `imagesrcset`, which stays links.
 - A **content security policy** in a `<meta>` goes if something is inlined or a script or style of the page changes, as it allows the places that the page loaded from, not the page itself. `removedPolicies` lists it, so that you can send one that fits the result. With `keepPolicies`, it stays; this suits one that only limits connections, for example.
@@ -97,7 +98,6 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 
 - inline does not run the scripts of a page. It follows the imports of modules, but whatever else scripts load while they run stays on the web: data, chunks of classic bundles, images in attributes such as `data-src`. To save such a page as it looks after its scripts ran, use a tool with a browser, for example [SingleFile](https://github.com/gildas-lormeau/single-file-cli).
 - Pages in an `<iframe>` or `<object>` stay links, and links in a `srcdoc` stay as they are.
-- Icons that `<use>` takes from another SVG file stay links. Browsers don't accept `data:` addresses there.
 - In an `<svg>` of the page, attributes such as `fill` and `filter` keep the addresses of other files; in its styles, such files are inlined. An SVG file is copied as it is.
 - A `<base>` counts only for what follows it. HTML asks for it before everything with an address.
 - A `<template>` with an import map of its own can still need the network once a script clones it.

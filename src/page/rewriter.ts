@@ -111,6 +111,11 @@ export class PageRewriter {
         this.#parser.end();
         this.#leaveTemplate();
         this.#copyUntil(this.#offset + this.#source.length);
+        const { sprites } = this.#page;
+        this.output.add({
+            ready: Promise.resolve(),
+            render: () => sprites.print(),
+        });
         this.#page.finish();
         if (this.#charsetPosition !== undefined) this.#declareCharset();
     }
