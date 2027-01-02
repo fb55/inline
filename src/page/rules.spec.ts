@@ -11,7 +11,7 @@ describe("tags that only fit the original page", () => {
         expect.hasAssertions();
 
         const html =
-            '<link rel=preload as=font href=x.woff2><link rel=preload as=fetch href=x.json><link rel="preload icon" as=image href=image.png><link rel="preload next" as=image href=x>';
+            '<link rel=modulepreload href=x.js><link rel=preload as=font href=x.woff2><link rel=preload as=fetch href=x.json><link rel="preload icon" as=image href=image.png><link rel="preload next" as=image href=x>';
 
         await expect(run(html, {}, { kinds: [] })).resolves.toMatchObject({
             html,
@@ -103,13 +103,15 @@ describe("tags that only fit the original page", () => {
         expect(removedPolicies).toStrictEqual([policy]);
     });
 
-    it("drops a content security policy if a style changes", async () => {
+    it("drops a content security policy if a script or style changes", async () => {
         expect.hasAssertions();
 
         const policy =
-            "<meta http-equiv=Content-Security-Policy content=\"style-src 'sha256-A'\">";
+            "<meta http-equiv=Content-Security-Policy content=\"default-src 'sha256-A'\">";
         const results = await Promise.all(
             [
+                "<script>import('./a.js')</script>",
+                "<script>a()</script>",
                 "<style>a{b:url(c.png)}</style>",
                 "<style>a{}</style>",
                 "<p style=b:url(c.png)>",
@@ -125,6 +127,8 @@ describe("tags that only fit the original page", () => {
         );
 
         expect(results).toStrictEqual([
+            '<script>import("http://site/a.js")</script>',
+            `${policy}<script>a()</script>`,
             '<style>a{b:url("http://site/c.png")}</style>',
             `${policy}<style>a{}</style>`,
             '<p style="b:url(&quot;http://site/c.png&quot;)">',
@@ -166,11 +170,11 @@ describe("tags that only fit the original page", () => {
         });
     });
 
-    it("streams what follows a policy that it keeps", async () => {
+    it("streams a page that it does not have to hold back", async () => {
         expect.hasAssertions();
 
         const page =
-            "<meta charset=utf-8><meta http-equiv=content-security-policy content=a><p>";
+            "<meta charset=utf-8><meta http-equiv=content-security-policy content=a><template><p>";
         let text = "";
         let early = "";
 
@@ -186,7 +190,9 @@ describe("tags that only fit the original page", () => {
         }
 
         const stream = new InlineStream("https://example.com/", {
+            absoluteLinks: false,
             keepPolicies: true,
+            kinds: ["style"],
         });
         const result = ReadableStream.from(send()).pipeThrough(stream);
         for await (const part of result) text += Buffer.from(part).toString();

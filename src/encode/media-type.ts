@@ -7,6 +7,8 @@ export interface MediaType {
     /** Such as `text/css`; empty if it is not known. */
     essence: string;
     charset: string | undefined;
+    /** Whether a server did not send a type that can be read. */
+    isMissing: boolean;
 }
 
 /** The types of files a page can use, by extension. */
@@ -62,21 +64,33 @@ function typeByExtension(address: URL): string {
 /**
  * Read a `Content-Type` header.
  *
- * @param header - The header, if there is one.
+ * @param header - The header; empty if a server sent none, and `undefined` if
+ *   the source has no types, as with files.
  * @param address - The address, whose extension tells the type otherwise.
  * @returns The type. Its essence is empty if nothing tells it.
  */
 export function parseMediaType(
-    header: string | null | undefined,
+    header: string | undefined,
     address: URL,
 ): MediaType {
     try {
+        // Two headers can arrive as one. Browsers go by the last. A list of
+        // codecs can have a comma too.
+        const last = header?.split(/,(?=[^,;]*\/)/u).at(-1) ?? "";
         // Each use repeats the type. No real one is this long.
-        const { essence, params } = new MIMEType(header?.slice(0, 200) ?? "");
-        return { charset: params.get("charset") ?? undefined, essence };
+        const { essence, params } = new MIMEType(last.slice(0, 200));
+        return {
+            charset: params.get("charset") ?? undefined,
+            essence,
+            isMissing: false,
+        };
     } catch {
         // Browsers ignore a wrong header too.
-        return { charset: undefined, essence: typeByExtension(address) };
+        return {
+            charset: undefined,
+            essence: typeByExtension(address),
+            isMissing: header !== undefined,
+        };
     }
 }
 

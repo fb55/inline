@@ -148,17 +148,19 @@ describe("images", () => {
         expect.hasAssertions();
 
         const result = await run(
-            "<video><source src=a.webm#t=5><track src=a.vtt></video><audio src=a.mp3></audio>",
+            "<video><source src=recording#t=5><track src=a.vtt></video><audio src=call></audio><audio src=a.mp3></audio>",
             {
                 "a.mp3": ["", "MP3"],
                 "a.vtt": ["", "WEBVTT"],
-                "a.webm": ["", "WEBM"],
+                // As `MediaRecorder` names them.
+                call: ['audio/mp4; codecs="mp4a.40.2, ac-3"', "CALL"],
+                recording: ["video/webm;codecs=vp8,opus", "WEBM"],
             },
             { kinds: ["media"] },
         );
 
         expect(result.html).toBe(
-            '<video><source src="data:video/webm,WEBM#t=5"><track src="data:text/vtt,WEBVTT"></video><audio src="data:audio/mpeg,MP3"></audio>',
+            '<video><source src="data:video/webm,WEBM#t=5"><track src="data:text/vtt,WEBVTT"></video><audio src="data:audio/mp4,CALL"></audio><audio src="data:audio/mpeg,MP3"></audio>',
         );
     });
 });

@@ -4,6 +4,7 @@ import { printMediaType } from "../encode/media-type.js";
 import type { Loader } from "../load/loader.js";
 import type { Resource } from "../load/resource.js";
 import type { InlineOptions, ResourceKind } from "../options.js";
+import { Modules } from "../script/modules.js";
 import type { Piece } from "./output.js";
 import type { PendingValue, Tag } from "./tag.js";
 
@@ -34,10 +35,16 @@ export class Page {
     readonly loader: Loader;
     /** The encoding of the page, which its scripts and stylesheets inherit. */
     encoding = "utf-8";
-    /** How many `<template>` elements are open. */
-    templates = 0;
+    /** The open `<template>` elements, and whether each is inert. */
+    readonly templates: boolean[] = [];
     /** All stylesheets so far, by encoding and address. */
     readonly stylesheets: Map<string, Stylesheet> = new Map();
+    readonly modules: Modules = new Modules(this);
+    /**
+     * Whether each classic script may import something before the page ends,
+     * once it is loaded. Those with a place for the import map are gone.
+     */
+    readonly importers: Promise<boolean>[] = [];
     /** Whether links get full addresses, because the page is moved. */
     readonly movesLinks: boolean;
     /** Keep every image of a `srcset`, not just the largest. */
@@ -46,7 +53,7 @@ export class Page {
     readonly keepsPolicies: boolean;
     /** The text of each content security policy that was removed so far. */
     readonly removedPolicies: string[] = [];
-    /** Whether a style of the page gets another text. */
+    /** Whether a script or style of the page gets another text. */
     changesText = false;
     /**
      * The open elements. For a `<picture>`, whether every browser has found
@@ -113,6 +120,16 @@ export class Page {
      */
     get base(): URL {
         return this.#base ?? this.#address;
+    }
+
+    /**
+     * Whether this is in a `<template>`, where scripts and import maps do
+     * nothing. A shadow root is part of the page.
+     *
+     * @returns Whether such a template is open.
+     */
+    get isInert(): boolean {
+        return this.templates.at(-1) === true;
     }
 
     /**
@@ -249,8 +266,11 @@ export class Page {
     }
 }
 
-/** Writes an element's start tag and its text, or leaves them. */
-export type ContentRule = (text: string) => Piece | undefined;
+/**
+ * Writes an element's start tag and its text, or leaves them. `null` removes
+ * the element.
+ */
+export type ContentRule = (text: string) => Piece | null | undefined;
 
 /**
  * Looks at a start tag, and sets new values for its attributes. To write more

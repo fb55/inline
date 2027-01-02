@@ -1,3 +1,5 @@
+import { printAddress } from "./address.js";
+
 /** What a script can have at its start: strings, and what may be around them. */
 const TOKEN =
     /(?<quote>["'])[^]*?(?<!\\)(?:\\\\)*\k<quote>|;|\s+|(?:\/\/|<!--).*|\/\*[^]*?\*\/|^#!.*/guy;
@@ -41,5 +43,21 @@ export function addStart(code: string, statement: string): string {
     return code.replace(
         /^(?:#!.*\s)?/u,
         (line) => line + directive + statement,
+    );
+}
+
+/**
+ * Keep the address in `document.currentScript.src`, which scripts use to find
+ * their files. Bundles of webpack stop without it.
+ *
+ * @param code - The script.
+ * @param link - Its address, as a link in the page has it.
+ * @returns The script.
+ */
+export function keepAddress(code: string, link: string): string {
+    if (!/\bcurrentScript\b/u.test(code)) return code;
+    return addStart(
+        code,
+        `document.currentScript&&this.Object.defineProperty(document.currentScript,"src",{value:${printAddress(link, "this")}});`,
     );
 }

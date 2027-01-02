@@ -148,11 +148,11 @@ describe("inline", () => {
         );
     });
 
-    it("leaves scripts that need more than their text", async () => {
+    it("leaves scripts that browsers skip", async () => {
         expect.hasAssertions();
 
         const html =
-            "<script type=module src=script.js></script><script nomodule src=script.js></script><script type=text/template src=script.js></script>";
+            "<script nomodule src=script.js></script><script type=text/template src=script.js></script>";
         const result = await run(html);
 
         expect(result.html).toBe(html);
@@ -250,8 +250,11 @@ describe("inline", () => {
             "<head><title>a</title><meta charset=UTF-8>":
                 "<head><title>a</title><meta charset=UTF-8>",
             "<html style=a:url(b)><p>": `<html ${style}><meta charset="utf-8"><p>`,
-            [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
             "<meta charset=utf8mb4>": '<meta charset="utf-8">',
+            // The import map can come before this script.
+            "<script type=module>1</script><meta charset=utf-8>":
+                '<meta charset="utf-8"><script type=module>1</script><meta charset=utf-8>',
+            [`<title>a</title>${long}<meta http-equiv=Content-Type content="text/html; CHARSET=latin1">`]: `<meta charset="utf-8"><title>a</title>${long}<meta http-equiv=Content-Type content="text/html; charset=utf-8">`,
             "a<b>c": '<meta charset="utf-8">a<b>c',
         };
         const results = await Promise.all(

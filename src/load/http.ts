@@ -128,7 +128,7 @@ export async function loadHttp(
             return {
                 ...parseMediaType(
                     // Browsers go by the last of several.
-                    Array.isArray(type) ? type.at(-1) : type,
+                    (Array.isArray(type) ? type.at(-1) : type) ?? "",
                     current,
                 ),
                 address: current,
