@@ -34,7 +34,7 @@ const LINK_ATTRIBUTES = { href: undefined, rel: undefined, type: undefined };
  * @returns What to write, or `undefined` to leave the tag.
  */
 export function inlineStylesheet(tag: Tag, page: Page): Pending | undefined {
-    const rel = (tag.get("rel") ?? "").toLowerCase().split(/[\t\n\f\r ]+/u);
+    const rel = tag.relations;
     const type = (tag.get("type") ?? "").trim().toLowerCase();
     if (!rel.includes("stylesheet") || !["", "text/css"].includes(type)) {
         return undefined;

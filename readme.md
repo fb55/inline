@@ -53,7 +53,8 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 | -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `html`         |                     | The page, as a string or bytes. Only for `inline`.                                                                                                                                               |
 | `charset`      |                     | The encoding of the page that its `Content-Type` names, if you pass bytes. Without it, inline looks for a byte order mark and `<meta charset>`, as browsers do.                                  |
-| `kinds`        | all                 | What to inline: `"font"`, `"image"`, `"script"`, `"style"`.                                                                                                                                      |
+| `kinds`        | all but `"media"`   | What to inline: `"font"`, `"image"`, `"media"` (audio, video and `<track>`), `"script"`, `"style"`.                                                                                              |
+| `srcset`       | `"largest"`         | Which images of a `srcset` to inline: `"largest"` for the one with the largest width or density, or `"all"`.                                                                                     |
 | `allow`        | everything          | `(address, { kind }) => boolean`, or a promise for one. Checks the address of each resource, and each redirect that inline follows, before the request. `kind` is one of the kinds, or `"page"`. |
 | `files`        | for `file:` pages   | Whether what the page uses may be at `file:` addresses.                                                                                                                                          |
 | `load`         |                     | `(address, { kind, signal }) => Response`, or a promise for one. Answers in place of a request or a file. Return `undefined` to let inline load the address.                                     |
@@ -71,6 +72,9 @@ const page = response.body.pipeThrough(new InlineStream(response.url));
 - **`@import`** gets the stylesheet as a `data:` address. Its `layer`, `supports` and media list stay as they are.
 - **`url()` and `image-set()`** in stylesheets, `<style>` elements and `style` attributes get their images and fonts. Each address resolves against the stylesheet it is written in. For an unregistered custom property, browsers resolve a relative address against the stylesheet with the `var()`. If the two are in different directories, inline can miss the file or take a wrong one. If a font comes in several formats, inline stops at the first that it can load and that every current browser reads.
 - **Images** become `data:` addresses, percent-encoded or as base64, whichever is shorter.
+- **`srcset`** keeps the image with the largest width or density, and its size in the layout. With `srcset: "all"` it keeps all of them. In a `<picture>`, every `<source>` that a current browser may choose is inlined, and what comes after one that every browser chooses stays a link.
+- **Icons, `poster`, `background`, `<input type="image">`** and `<image>` and `<feImage>` in an SVG image of the page are inlined like other images.
+- **Audio and video**, with their `<track>`, stay links unless `kinds` has `"media"`, as they are often large. HLS playlists stay links so the player can resolve their segments.
 - A resource that does not match its `integrity` attribute is not inlined.
 
 ## Files from elsewhere

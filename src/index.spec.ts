@@ -147,12 +147,12 @@ describe("inline", () => {
         expect.hasAssertions();
 
         const result = await run(
-            '<link rel="alternate stylesheet" title=a href=style.css><link rel=stylesheet disabled href=style.css><link rel=stylesheet href=end.css><link rel=icon href=x><link rel=stylesheet type=text/less href=x>',
+            '<link rel="alternate stylesheet" title=a href=style.css><link rel=stylesheet disabled href=style.css><link rel=stylesheet href=end.css><link rel=next href=x><link rel=stylesheet type=text/less href=x>',
             { "end.css": ["text/css", 'a::before { content: "</style>" }'] },
         );
 
         expect(result.html).toBe(
-            '<link rel="alternate stylesheet" title=a href="data:text/css,p { color: red; }"><link rel=stylesheet disabled href="data:text/css,p { color: red; }"><link rel=stylesheet href="data:text/css,a::before { content: %22</style>%22 }"><link rel=icon href=x><link rel=stylesheet type=text/less href=x>',
+            '<link rel="alternate stylesheet" title=a href="data:text/css,p { color: red; }"><link rel=stylesheet disabled href="data:text/css,p { color: red; }"><link rel=stylesheet href="data:text/css,a::before { content: %22</style>%22 }"><link rel=next href=x><link rel=stylesheet type=text/less href=x>',
         );
     });
 

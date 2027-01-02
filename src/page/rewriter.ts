@@ -57,6 +57,7 @@ export class PageRewriter {
                 this.#attribute(name, value);
             },
             onclosetag: (name) => {
+                this.#page.parents.pop();
                 if (name === "template" && !this.#parser.isInForeignContext()) {
                     this.#page.templates -= 1;
                 }
@@ -67,6 +68,9 @@ export class PageRewriter {
             },
             onopentag: (name, _attributes, isImplied) => {
                 if (!isImplied) this.#openTag(name);
+                this.#page.parents.push(
+                    name === "picture" ? { isDecided: false } : undefined,
+                );
             },
             onopentagname: () => {
                 this.#attributes.clear();
@@ -144,7 +148,7 @@ export class PageRewriter {
 
     #changeTag(name: string, startIndex: number, end: number): void {
         const isForeign = this.#parser.isInForeignContext();
-        const rule = (isForeign ? foreignRules : rules).get(name);
+        const rule = (isForeign ? foreignRules : rules).get(name.toLowerCase());
         const hasStyle = MAY_REFER.test(
             this.#attributes.get("style")?.value ?? "",
         );

@@ -1,17 +1,29 @@
+import {
+    inlineBackground,
+    inlineIcon,
+    inlineImage,
+    inlineImageButton,
+    inlineMedia,
+    inlineSource,
+    inlineSvgImage,
+} from "./images.js";
+import type { Pending } from "./output.js";
 import type { Page, Rule } from "./page.js";
 import { inlineScript } from "./script.js";
 import { inlineStylesheet, rewriteStyle } from "./style.js";
 import type { Tag } from "./tag.js";
 
 /**
- * Inline an image.
+ * Inline what a `<link>` loads.
  *
- * @param tag - The `<img>`.
+ * @param tag - The tag.
  * @param page - The page.
+ * @returns What to write, or `undefined` to write the tag.
  */
-function inlineImage(tag: Tag, page: Page): undefined {
-    const address = page.resolve(tag.get("src"), "image");
-    if (address) tag.set("src", page.loadAsUrl(address, "image"));
+function inlineLink(tag: Tag, page: Page): Pending | undefined {
+    return tag.relations.includes("stylesheet")
+        ? inlineStylesheet(tag, page)
+        : inlineIcon(tag, page);
 }
 
 /**
@@ -69,16 +81,31 @@ function changeCharset(tag: Tag): undefined {
 
 /** What to do with an element, by its name. */
 export const rules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
+    ["audio", inlineMedia],
     ["base", followBase],
+    ["body", inlineBackground],
     ["img", inlineImage],
-    ["link", inlineStylesheet],
+    ["input", inlineImageButton],
+    ["link", inlineLink],
     ["meta", changeCharset],
     ["script", inlineScript],
+    ["source", inlineSource],
     ["style", rewriteStyle],
+    ["table", inlineBackground],
+    ["tbody", inlineBackground],
+    ["td", inlineBackground],
     ["template", startTemplate],
+    ["tfoot", inlineBackground],
+    ["th", inlineBackground],
+    ["thead", inlineBackground],
+    ["tr", inlineBackground],
+    ["track", inlineMedia],
+    ["video", inlineMedia],
 ]);
 
 /** The same for elements in SVG images and formulas. */
 export const foreignRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
+    ["feimage", inlineSvgImage],
+    ["image", inlineSvgImage],
     ["style", rewriteStyle],
 ]);

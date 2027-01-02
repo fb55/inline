@@ -28,7 +28,7 @@ export class Inliner {
      */
     constructor(address: URL, loader: Loader, options: InlinerOptions) {
         this.#decoder = new PageDecoder(options.charset);
-        this.#page = new Page(address, loader, options.kinds);
+        this.#page = new Page(address, loader, options);
         this.#rewriter = new PageRewriter(this.#page, options.declareCharset);
         this.#signal = options.signal;
     }
