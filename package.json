@@ -1,7 +1,7 @@
 {
     "name": "inline",
     "version": "0.0.2",
-    "description": "inline all images, stylesheets and scripts of a webpage",
+    "description": "Turn a web page into one HTML file, with its images, stylesheets and scripts inside",
     "license": "BSD-2-Clause",
     "author": "Felix Boehm <me@feedic.com>",
     "repository": {
@@ -38,10 +38,9 @@
         "test:vi": "vitest run"
     },
     "dependencies": {
-        "cornet": "0.1",
-        "domutils": "^4.1.2",
+        "encoding-sniffer": "^1.0.2",
         "htmlparser2": "^12.0.0",
-        "minreq": "0"
+        "undici": "^8.14.1"
     },
     "devDependencies": {
         "@types/node": "^26.6.12",
@@ -52,6 +51,6 @@
         "vitest": "^5.1.2"
     },
     "engines": {
-        "node": ">=20.19.0"
+        "node": ">=22.19.0"
     }
 }

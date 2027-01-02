@@ -191,14 +191,9 @@ export default defineConfig({
         "unicorn/prefer-node-protocol": "error",
         "unicorn/prefer-number-properties": "error",
 
-        // `_cache` and `_pending` are fields of the exported class.
-        "no-underscore-dangle": ["error", { allow: ["_cache", "_pending"] }],
-
-        // Tests pass `undefined` on purpose, and the callbacks get it for no result.
-        "unicorn/no-useless-undefined": [
-            "error",
-            { checkArguments: false, checkArrowFunctionBody: false },
-        ],
+        // The web's name for the encoding, which browsers and `data:` addresses use.
+        "unicorn/text-encoding-identifier-case": ["error", { withDash: true }],
+        "jsdoc/require-param": ["error", { checkDestructured: false }],
         "import/consistent-type-specifier-style": [
             "error",
             "prefer-top-level-if-only-type-imports",
@@ -212,19 +207,17 @@ export default defineConfig({
             "error",
             { max: 500, skipBlankLines: true, skipComments: true },
         ],
-        // Splice positions and the pending count are literals.
+        "max-statements": ["error", 20],
+        "id-length": ["error", { exceptions: ["_"] }],
+        // Contradicts typescript/consistent-return.
+        ...off("unicorn/no-useless-undefined"),
+        // `URL.parse` returns it.
+        ...off("unicorn/no-null"),
+        // Sizes, status codes and positions are literals.
         ...off("no-magic-numbers"),
-        ...off(
-            // The callbacks get `null` for no error, as Node.js-style callbacks do.
-            "unicorn/no-null",
-            // The API takes Node.js-style callbacks.
-            "promise/prefer-await-to-callbacks",
-            // Its hits return early from a callback after an error, on purpose.
-            "node/callback-return",
-        ),
         // Contradicts unicorn/prefer-ternary.
         ...off("no-ternary"),
-        // Inline runs in Node.js: it reads files and is an `EventEmitter`.
+        // Inline runs in Node.js: it reads files.
         ...off("import/no-nodejs-modules"),
         // The type-aware rule below also accepts functions that return a promise.
         "require-await": "off",
@@ -236,6 +229,7 @@ export default defineConfig({
             "sort-imports",
             // The public API is named exports, declared where they are defined.
             "import/no-named-export",
+            "import/prefer-default-export",
             "import/group-exports",
             // The exported types sit above the class that uses them.
             "import/exports-last",
@@ -244,12 +238,15 @@ export default defineConfig({
             // TypeScript has the types, and JSDoc copies of them would go stale.
             "jsdoc/require-param-type",
             "jsdoc/require-returns-type",
+            "jsdoc/require-yields-type",
             // Would change the published types.
             "typescript/prefer-readonly-parameter-types",
         ),
         ...off(
             // Contradicts vitest/prefer-importing-vitest-globals.
             "vitest/no-importing-vitest-globals",
+            // Contradicts vitest/valid-title.
+            "vitest/prefer-describe-function-title",
             // Contradicts vitest/prefer-strict-boolean-matchers.
             "vitest/prefer-to-be-truthy",
             // Contradicts vitest/require-hook.
@@ -279,16 +276,16 @@ export default defineConfig({
         {
             files: ["**/*.spec.ts"],
             rules: off(
-                // The tests write their files once, before they run.
+                // The tests write their files before they run.
                 "node/no-sync",
-                // The tests wait for callbacks and a server, which only take callbacks.
-                "promise/avoid-new",
+                // Expected values are clearest where they are compared.
+                "unicorn/max-nested-calls",
+                // The servers and loaders in the tests decide.
+                "vitest/no-conditional-in-test",
+                // Statement counts and lengths of test suites say little.
+                "max-statements",
+                "max-lines-per-function",
             ),
-        },
-        {
-            // Declares untyped dependencies. The report starts at the first byte, where no inline exception reaches.
-            files: ["src/modules.d.ts"],
-            rules: off("import/unambiguous"),
         },
         {
             files: ["*.config.ts"],
