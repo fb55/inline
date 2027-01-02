@@ -219,13 +219,13 @@ export default defineConfig({
         ...off("no-ternary"),
         // Inline runs in Node.js: it reads files.
         ...off("import/no-nodejs-modules"),
-        // Use the type-aware rule so returning an existing promise also counts.
+        // The type-aware rule below also accepts functions that return a promise.
         "require-await": "off",
         "typescript/require-await": "error",
         ...off(
             // `let x = undefined` would contradict unicorn/no-useless-undefined.
             "init-declarations",
-            // Oxfmt sorts imports.
+            // Contradicts oxfmt, which sorts the imports.
             "sort-imports",
             // The public API is named exports, declared where they are defined.
             "import/no-named-export",
@@ -291,11 +291,6 @@ export default defineConfig({
             files: ["*.config.ts"],
             // Rules and options are grouped by topic, not sorted.
             rules: off("sort-keys"),
-        },
-        {
-            // Declarations of untyped dependencies.
-            files: ["**/*.d.ts"],
-            rules: off("import/unambiguous"),
         },
     ],
 });
